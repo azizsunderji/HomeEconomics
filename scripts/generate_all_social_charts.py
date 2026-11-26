@@ -139,9 +139,17 @@ def main():
         logger.error(f"Data file not found: {data_file}")
         return 1
     
-    df = pd.read_parquet(data_file)
+    # Read only metro rows (REGION_TYPE_ID == -2) with 4-week duration: the chart
+    # code uses nothing else, and the full Redfin file (~775 MB parquet by Nov 2026)
+    # was copied into every worker, starving the runner of memory ("runner lost
+    # communication" failures from 19 Nov 2026).
+    df = pd.read_parquet(
+        data_file,
+        filters=[('REGION_TYPE_ID', '==', -2), ('DURATION', '==', '4 weeks')],
+    )
     df['PERIOD_END'] = pd.to_datetime(df['PERIOD_END'])
-    
+    logger.info(f"Loaded {len(df):,} metro rows ({df.memory_usage(deep=True).sum() / 1e6:.0f} MB)")
+
     # Get all unique metros (including national aggregate)
     all_metros = df[
         (df['REGION_TYPE_ID'] == -2)
