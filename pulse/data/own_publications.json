@@ -1,7 +1,115 @@
 {
- "generated_at": "2026-11-25T12:05:50+00:00",
+ "generated_at": "2026-11-29T09:02:10+00:00",
  "note": "Owner's own publications for callbacks (pulse/editor/own_publications.py). Charts are hosted on noon.homeeconomics.us.",
  "posts": [
+  {
+   "slug": "why-im-not-running-black-friday-sales",
+   "url": "https://homeeconomics.substack.com/p/why-im-not-running-black-friday-sales",
+   "title": "Why I’m not Running Black Friday Sales",
+   "date": "2026-11-25",
+   "audience": "free",
+   "summary": "Aziz Sunderji asks whether he should run Black Friday sales, then announces he won't—and will phase out all discounts entirely. He cites three reasons: sales are cynical (suggesting value fluctuates), unfair (penalizing loyal subscribers who paid full price), and annoying (manipulative). He prices fairly upfront: this newsletter costs $8/month or $80/year; The ProMap $19/month or $190/year; Housing at Noon $49/month or $490/year.",
+   "text": "My inbox and social feeds are filling up with Black Friday deals, and they’ve sent me down a path of wondering whether I should be running sales too. I didn't expect to end up here, but here I am: not only will I not be running a sale on any of my products—The ProMap, my data and mapping tool; Housing at Noon, my daily housing brief; or this newsletter—I will be phasing out discounts entirely.\n\nI am taking inspiration here partly from Vitsœ, the company that has made German designer Dieter Rams's shelving since 1959 and has never run a sale. \"The same fair price for everyone, all of the time,\" its managing director, Mark Adams, wrote in a letter to customers last month. \"No commission. No discounts. No sales.\" He explains why: \"In short, we have already discounted our prices for everyone.\" I feel the same way.\n\nHere are the three main reasons I am phasing out sales and discounts:\n\nIt's cynical. I price my work by what it's worth to the people who use it. This newsletter is partly an advertisement for the rest of my work, and partly a set of essays that I hope make you smarter but that have little immediate commercial use. So it's cheap—$8 a month or $80 a year—and much of it is free. The ProMap ($19 a month or $190 a year) and Housing at Noon ($49 a month or $490 a year) are different: they yield insights that, in the right hands, can make money. To offer a discount is to suggest that just because it’s Thanksgiving this value is lower.\n\nIt's unfair. Many of my paying subscrib",
+   "charts": []
+  },
+  {
+   "slug": "why-multifamily-investors-are-right",
+   "url": "https://homeeconomics.substack.com/p/why-multifamily-investors-are-right",
+   "title": "Why multifamily investors are right to be gloomy",
+   "date": "2026-11-24",
+   "audience": "paid",
+   "summary": "The post asks what happens to apartment supply already in construction pipelines. Data shows completions peaked at 594,000 units annually in January 2025 and fell 31% to 410,000, with a forecast bottom of 397,000 in April 2027 before modest recovery. Multifamily investors face a squeeze: high long-term rates, flat rents, and above-average vacancies mean relief will come later than hoped, creating a plateau rather than the sharp supply cliff many expected.",
+   "text": "Last week the Census Bureau released data suggesting apartment building is surging. It isn't, and few people in the industry believe it is. But the more useful question is what comes next for the apartments already in the pipeline.\n\nThe fall in new apartment supply is mostly over. Completions in buildings with five or more units peaked at a 594,000 annual rate in January 2025 (12-month average) and have since fallen 31%, to 410,000. On my estimate they bottom at about 397,000 in April 2027, then edge up to about 423,000 by mid-2028. No further decline lies ahead, and if anything a modest rise.\n\nI am placing this article behind a paywall because I think it will be of commercial relevance to multifamily operators, investors, and builders.\n\nA squeeze from both sides\n\nOwners, operators and developers face three problems at once. Long-term rates are high and rising, rents are flat(ish), and vacancies are above average. That combination is unusual for the past 15 years. On the CPI's measure of rents, which trails market rents by about a year, the 10-year yield is above rent growth for the first time since 2010.\n\nMultifamily economist Jay Parsons describes the mood among developers as \"as bearish as I've seen since about 2010\", with \"high rates further dinging property values + increasing borrowing costs\" making \"a vicious double-whammy for developers.\" A construction executive put it this way: \"Deals are still getting underwritten, but very few are clearing capital.\"\n\nThe pipeline ",
+   "charts": [
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/why-multifamily-investors-are-right/1.png",
+     "caption": "Every multifamily stage is at or above its 2019 level",
+     "context": "Last week the Census Bureau released data suggesting apartment building is surging. It isn't, and few people in the industry believe it is. But the more useful question is what comes next for the apartments already in the pipeline.",
+     "chart_kind": "time-series",
+     "last_period": "2026-10",
+     "last_period_date": "2026-10-31",
+     "update_frequency": "monthly",
+     "sources": [
+      "Census Bureau/HUD New Residential Construction and Building Permits (via FRED)"
+     ],
+     "description": "Radar charts comparing single-family and multifamily permits, starts, units under construction and completions in Oct 2026 against the 2019 monthly average.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/why-multifamily-investors-are-right/2.png",
+     "caption": "10-year Treasury yield and rent growth, % from 1960 to 2024",
+     "context": "Owners, operators and developers face three problems at once. Long-term rates are high and rising, rents are flat(ish), and vacancies are above average. That combination is unusual for the past 15 years. On the CPI's measure of rents, which",
+     "chart_kind": "time-series",
+     "last_period": "2026-10",
+     "last_period_date": "2026-10-31",
+     "update_frequency": "monthly",
+     "sources": [
+      "BLS",
+      "Federal Reserve"
+     ],
+     "description": "Area chart comparing the 10-year Treasury yield with year-over-year CPI rent growth from the 1950s to the present, showing yields now above rent growth.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/why-multifamily-investors-are-right/3.png",
+     "caption": "Permits have tracked apartment completions for 50 years in 5+ unit buildings",
+     "context": "My crude model uses multifamily units under construction to forecast near-term apartment deliveries, and permits to forecast deliveries over the longer run, out to mid-2028. Despite the questionable Census Bureau monthly housing starts data",
+     "chart_kind": "time-series",
+     "last_period": "2026-10",
+     "last_period_date": "2026-10-31",
+     "update_frequency": "monthly",
+     "sources": [
+      "Census Bureau/HUD"
+     ],
+     "description": "Annual-rate apartment completions in 5+ unit buildings versus permits scaled by 0.85 and lagged 13 months, 1970 to late 2026, showing close tracking.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/why-multifamily-investors-are-right/4.png",
+     "caption": "Multifamily completions projected to hold near 400,000 through 2027",
+     "context": "This is the result:",
+     "chart_kind": "time-series",
+     "last_period": "2026-10",
+     "last_period_date": "2026-10-31",
+     "update_frequency": "monthly",
+     "sources": [
+      "Census Bureau/HUD via FRED"
+     ],
+     "description": "12-month average of US multifamily (5+ unit) completions from 2021 through Oct 2026, with the author's dotted estimate through 2027-28.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/why-multifamily-investors-are-right/5.png",
+     "caption": "Austin's apartment pipeline has nearly halved; Raleigh now leads in permits",
+     "context": "Census does not publish multifamily completions by metro, so I use 5+ unit permits per 1,000 households, which lead completions by about two years. Austin's rate has nearly halved, from 18.6 a year in 2023–24 to about 10 in 2025–26; Raleigh",
+     "chart_kind": "time-series",
+     "last_period": "2026-09",
+     "last_period_date": "2026-09-30",
+     "update_frequency": "monthly",
+     "sources": [
+      "Census Bureau Building Permits Survey",
+      "ACS 2024"
+     ],
+     "description": "Dot plot of 5+ unit apartment permits per 1,000 households in the 15 leading large metros, comparing 2023–24 with 2025–26.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    }
+   ]
+  },
   {
    "slug": "pulling-apart",
    "url": "https://homeeconomics.substack.com/p/pulling-apart",
@@ -1623,8 +1731,8 @@
       "ACS 1-Year WFH estimates"
      ],
      "description": "Scatter plot of US metros showing cumulative rent growth since 2019 versus share of workers working from home, with a negative trendline (r²=0.30).",
-     "current_url": "https://noon.homeeconomics.us/images/own/why-did-rents-soar-in-miami-and-stall/1_20261121_hd.png",
-     "refreshed_at": "2026-11-21T11:57:58+00:00",
+     "current_url": "https://noon.homeeconomics.us/images/own/why-did-rents-soar-in-miami-and-stall/1_20261128.png",
+     "refreshed_at": "2026-11-28T12:03:35+00:00",
      "refresh_status": "refreshed",
      "replica_status": "approved"
     }
@@ -1949,7 +2057,7 @@
      "description": "Rent burden versus household income for income deciles D2-D10, 2005-2024, showing rent share depends on income rank rather than absolute income.",
      "current_url": null,
      "refreshed_at": null,
-     "refresh_status": null,
+     "refresh_status": "stale-unrefreshable",
      "replica_status": "unreplicable"
     }
    ]
@@ -4670,8 +4778,8 @@
       "Zillow"
      ],
      "description": "Scatter plot of median home price versus median income for US counties, bubbles sized by population, with a trend line and labeled outlier counties.",
-     "current_url": "https://noon.homeeconomics.us/images/own/what-determines-home-prices/1_20261110_hd.png",
-     "refreshed_at": "2026-11-10T11:53:46+00:00",
+     "current_url": "https://noon.homeeconomics.us/images/own/what-determines-home-prices/1_20261128.png",
+     "refreshed_at": "2026-11-28T12:03:33+00:00",
      "refresh_status": "refreshed",
      "replica_status": "approved"
     },
