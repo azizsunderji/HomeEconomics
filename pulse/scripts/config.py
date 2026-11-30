@@ -283,6 +283,11 @@ TWITTER_ACCOUNTS = [
 TWITTER_AUTHOR_BLOCKLIST = {
     "lymanstoneky",
     "jonbrooks",
+    # Owner, 30 Nov 2026: mostly off-topic (65% of November items scored under 30/100);
+    # also removed from the X list. Kept here so retweets and stray scrapes stay out.
+    "Kalshi",
+    "elonmusk",
+    "Duderichy",
 }
 
 # AI Roundup accounts: shown in a separate "AI Roundup" section in the email.

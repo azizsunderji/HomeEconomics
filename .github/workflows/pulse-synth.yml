@@ -18,6 +18,11 @@ on:
     - cron: "20 11 * * 1-5"  # Mon–Fri 7:20am ET — backup #1
     - cron: "40 11 * * 1-5"  # Mon–Fri 7:40am ET — backup #2 (last reasonable hit before 8am)
   workflow_dispatch:
+    inputs:
+      force_weekend:
+        description: "Run even on a Saturday or Sunday (ET)"
+        type: boolean
+        default: false
 
 # One pulse.db writer at a time (5 Oct 2026). Both pulse-daily and pulse-synth pull pulse.db from
 # Dropbox, change it and push it back; a late-firing collection run (GitHub cron drift) overlapped
@@ -70,6 +75,16 @@ jobs:
       - name: Check if today's briefing already sent or running
         id: guard
         run: |
+          # Owner, 30 Nov 2026: no weekend editions ("nobody reads"), so no weekend synthesis.
+          # Applies to the daily workflow_dispatch too (it fired every day, about $3-5 of Opus per
+          # weekend day). Collection keeps running at weekends: Monday's 72-hour window needs it.
+          # A manual weekend run needs the force_weekend input.
+          dow=$(TZ=America/New_York date +%u)
+          if [ "$dow" -ge 6 ] && [ "${{ inputs.force_weekend }}" != "true" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Weekend (ET weekday $dow): Housing at Noon is Monday to Friday. Skipping."
+            exit 0
+          fi
           if [ "${{ github.event_name }}" != "schedule" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             echo "Manual trigger — proceeding."
