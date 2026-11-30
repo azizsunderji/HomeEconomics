@@ -8,8 +8,12 @@ differs, because X's article editor is a Draft.js editor, not LinkedIn's ProseMi
   --draft-only     drive the always-on Chrome (CDP 127.0.0.1:9223, X logged in) to create/update a SAVED,
                    UNPUBLISHED X Article draft. It never clicks Publish/Preview/Post.
 
-PUBLISHING IS NOT IMPLEMENTED (owner, 30 Nov 2026: drafts only for now). `--publish` is reserved below; it exits
-with an error and touches nothing.
+  --publish        (owner, 30 Nov 2026: "do the same thing for Twitter", as soon as the email goes out)
+                   Only when today's Noon edition has status 'sent' and the date has no "published_at" in the
+                   state file: rebuild the draft from the finished edition, refuse if the check finds problems,
+                   press Publish (and the confirm button if X asks), then confirm the article shows as published.
+                   Run by noon-linkedin.service after the LinkedIn step. @handles in the text are live mentions
+                   (owner's choice). Any failure sends an alert email.
 
 What the X editor does (probed 30 Nov 2026):
   * HTML paste keeps links, headings (h2 -> "Subheading"), bold, italic, block quotes, lists.
@@ -369,9 +373,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--shots", default=None, help="screenshot path prefix for --draft-only (never overwrites)")
     ap.add_argument("--verify-only", action="store_true", help="reload the stored draft, verify it, take --shots; no rebuild")
     ap.add_argument("--new", action="store_true", help="ignore a stored draft URL and create a fresh draft")
+    ap.add_argument("--publish", action="store_true", help="publish the SENT edition as an X Article, once per date")
+    ap.add_argument("--force", action="store_true", help="with --publish: publish even if the edition is not 'sent'")
     a = ap.parse_args(argv)
     import drafts
     date = a.date or drafts.today_et()
+    if a.publish:
+        return _publish_cli(date, a.force)
     art = build_article(load_briefing(date))
     if a.print_html or not (a.draft_only or a.verify_only):
         print(art.title, f"\n[{art.n_free} free, {art.n_premium} premium, {len(art.images)} images, cover={art.cover_url}]\n")
@@ -385,8 +393,84 @@ def main(argv: list[str] | None = None) -> int:
     return 1 if res.get("problems") else 0
 
 
-# A later `--publish` mode goes here (publish only a SENT edition, once per date, state key "published_at",
-# like linkedin_article._publish_cli). Deliberately not implemented: the owner has ruled out publishing for now.
+_PUBLISHED_JS = "[...document.querySelectorAll('button')].some(b=>/^Unpublish/.test(b.getAttribute('aria-label')||b.innerText||''))"
+
+
+async def _publish(edit_url: str) -> dict:
+    """Open the saved draft, press Publish (plus X's confirm button if one appears), then reload and confirm."""
+    from cdp_tab import CdpTab
+    async with CdpTab(max_loads=4) as t:
+        await t.send("Page.enable")
+        await t.goto(edit_url, settle=9, ready=f"!!{ED}")
+        await asyncio.sleep(3)
+        if await t.eval(_PUBLISHED_JS):
+            return {"published": True, "note": "already published"}
+        top = """(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.innerText.trim())==='Publish'
+            && !b.closest('[role=dialog]') && !b.disabled && b.getAttribute('aria-disabled')!=='true');
+            if(!b) return null; const r=b.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()"""
+        pt = await _point(t, top, timeout=20)
+        if not pt:
+            raise RuntimeError("Publish button not found or disabled")
+        await _mouse_click(t, pt[0], pt[1])
+        confirm = """(()=>{const d=[...document.querySelectorAll('[role=dialog]')].pop(); if(!d) return null;
+            const b=[...d.querySelectorAll('button')].find(b=>/^(Publish|Post)$/.test((b.innerText||'').trim()) && !b.disabled);
+            if(!b) return null; const r=b.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()"""
+        confirmed = False
+        for _ in range(20):
+            await asyncio.sleep(1.5)
+            if await t.eval(_PUBLISHED_JS) or "/compose/articles/edit/" not in (await t.eval("location.href") or ""):
+                break
+            if not confirmed:
+                cp = await t.eval(confirm)
+                if cp:
+                    await _mouse_click(t, cp[0], cp[1])
+                    confirmed = True
+        await asyncio.sleep(3)
+        landing = await t.eval("location.href")
+        await t.goto(edit_url, settle=9)
+        await asyncio.sleep(3)
+        if not await t.eval(_PUBLISHED_JS):
+            raise RuntimeError(f"after pressing Publish the draft does not show as published (landed on {landing})")
+        link = await t.eval("""(()=>{const a=[...document.querySelectorAll('a[href*="/status/"],a[href*="/article/"]')]
+            .map(a=>a.href).find(h=>!/compose/.test(h)); return a||''})()""")
+        return {"published": True, "confirm_dialog": confirmed, "landing_url": landing, "post_url": link}
+
+
+def _publish_cli(date: str, force: bool) -> int:
+    import drafts
+    from datetime import datetime, timezone
+    state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
+    if state.get(date, {}).get("published_at"):
+        print(f"{date}: X article already published at {state[date]['published_at']}")
+        return 0
+    row = drafts.get(date)
+    if row is None:
+        print(f"{date}: no Noon draft; nothing to publish")
+        return 0
+    if row["status"] != "sent" and not force:
+        print(f"{date}: Noon edition status is {row['status']!r}, not sent; not publishing to X")
+        return 0
+    try:
+        art = build_article(load_briefing(date))
+        res = asyncio.run(_draft_only(date, art, None, reuse=True))
+        if res.get("problems"):
+            raise RuntimeError("draft check failed, not publishing: " + "; ".join(res["problems"]))
+        state = json.loads(STATE_PATH.read_text())
+        pub = asyncio.run(_publish(state[date]["edit_url"]))
+        state[date].update({"published_at": datetime.now(timezone.utc).isoformat(), **pub})
+        STATE_PATH.write_text(json.dumps(state, indent=1))
+        print(json.dumps(state[date], indent=1))
+        return 0
+    except Exception as e:  # noqa: BLE001
+        try:
+            import sender
+            sender.send_alert(f"X article not published for {date}",
+                              f"The X Article step failed: {e}. The draft may be half-built; nothing was published "
+                              f"unless X shows the article. Log: ~/work/noon/logs/x.log")
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

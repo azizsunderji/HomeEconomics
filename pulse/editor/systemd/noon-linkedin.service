@@ -1,12 +1,13 @@
 [Unit]
-Description=Housing at Noon: publish the sent edition to the Home Economics LinkedIn newsletter (once per day)
+Description=Housing at Noon: publish the sent edition to the Home Economics LinkedIn newsletter, then as an X Article (once per day each)
 
 [Service]
 Type=oneshot
 WorkingDirectory=/home/aziz/work/HomeEconomics/pulse/editor
 EnvironmentFile=/home/aziz/.noon_env
-# Exits at once (no browser) unless today's edition has status 'sent' and is not yet on LinkedIn.
-ExecStart=/home/aziz/work/pulse-venv/bin/python linkedin_article.py --publish
-StandardOutput=append:/home/aziz/work/noon/logs/linkedin.log
-StandardError=append:/home/aziz/work/noon/logs/linkedin.log
-TimeoutStartSec=1200
+# Each step exits at once (no browser) unless today's edition has status 'sent' and is not yet published there.
+# The steps run one after the other so they never drive the server Chrome at the same time.
+# The leading '-' lets the X step run even if the LinkedIn step fails (each sends its own alert email).
+ExecStart=-/bin/sh -c 'exec /home/aziz/work/pulse-venv/bin/python linkedin_article.py --publish >> /home/aziz/work/noon/logs/linkedin.log 2>&1'
+ExecStart=/bin/sh -c 'exec /home/aziz/work/pulse-venv/bin/python x_article.py --publish >> /home/aziz/work/noon/logs/x.log 2>&1'
+TimeoutStartSec=2400
