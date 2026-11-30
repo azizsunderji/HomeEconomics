@@ -50,6 +50,13 @@ STATE_PATH = Path(os.environ.get("NOON_LOG_DIR", str(Path.home() / "work" / "noo
 IMG_DIR = Path(os.environ.get("NOON_LOG_DIR", str(Path.home() / "work" / "noon" / "logs"))).parent / "linkedin_images"
 LI_TITLE_MAX = 150  # LinkedIn's article title limit
 
+# Owner, 30 Nov 2026: open by saying what this is, short and in italics.
+ABOUT_TEXT = ("Housing at Noon is a daily roundup of the housing conversation: the themes running through "
+              "social media, Substack, the mainstream press and new data, with Home Economics analysis, "
+              "charts from the Home Economics archive and charts made for the day. It arrives by email "
+              "every weekday at noon.")
+SUMMARY_HEADING = "Today's summary"
+THEMES_HEADING = "Today's themes"
 SIGNUP_LINE_MD = f"Get Housing at Noon by email every weekday at noon: [sign up free →]({SIGNUP_URL})"
 CLOSING_LINE_MD = f"Housing at Noon arrives by email every weekday at noon. [Sign up free →]({SIGNUP_URL})"
 
@@ -113,8 +120,16 @@ class _Ctx:
         n = len(self.images) + 1
         # LinkedIn's image block has its own plain-text caption field (250 characters); links in it are lost
         cap = re.sub(r"\s+", " ", _LINK_RE.sub(lambda m: m.group(1), caption)).strip()[:250]
+        link = ""
+        if re.fullmatch(r"(?:https?://)?(?:www\.)?[\w.-]+\.[a-z]{2,}(?:/\S*)?", cap):
+            # a bare URL as the caption (ProMap share links): a raw address in the plain caption field
+            # looks broken on LinkedIn, so link it under the image instead
+            href = cap if cap.startswith("http") else "https://" + cap
+            label = "Explore this map →" if "thepromap.com" in href else _html.escape(re.sub(r"^https?://(www\.)?", "", href).split("/")[0]) + " →"
+            link = f'<p><a href="{_html.escape(href, quote=True)}">{label}</a></p>'
+            cap = ""
         self.images.append({"n": n, "url": url, "caption_text": cap})
-        return f"<p>[[IMG:{n}]]</p>"
+        return f"<p>[[IMG:{n}]]</p>" + link
 
 
 def md_to_html(md: str, ctx: _Ctx) -> str:
@@ -167,10 +182,12 @@ def build_article(briefing: dict) -> Article:
         title = title[: LI_TITLE_MAX - 1].rstrip() + "…"
 
     parts: list[str] = []
+    parts.append(f'<p><em>{_html.escape(ABOUT_TEXT)} <a href="{SIGNUP_URL}">Sign up free →</a></em></p>')
     intro, _src = el._intro_text(briefing, entries)
     if intro:
+        parts.append(f"<h2>{SUMMARY_HEADING}</h2>")
         parts.append(md_to_html(intro, ctx))
-    parts.append(_paras(SIGNUP_LINE_MD))
+    parts.append(f"<h2>{THEMES_HEADING}</h2>")
 
     for i, e in enumerate(entries, start=1):
         num = e.get("rank") if isinstance(e.get("rank"), int) else i
@@ -277,6 +294,9 @@ async def _choose_file(t, point_js: str, path: Path, timeout: float = 20) -> Non
     """Real mouse click at the point `point_js` returns ([x, y]); the file chooser it opens is intercepted
     and answered with `path` (a programmatic .click() has no user activation, so Chrome would not open it)."""
     await t.send("Page.setInterceptFileChooserDialog", {"enabled": True})
+    # point_js may scroll the control into view; LinkedIn scrolls smoothly, so measure again once it settles
+    await t.eval(point_js)
+    await asyncio.sleep(1.5)
     pt = await t.eval(point_js)
     if not pt:
         raise RuntimeError("upload control not found")
@@ -384,6 +404,7 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
                 const s=getSelection(); s.removeAllRanges(); s.addRange(r); return true})()""" % n)
             if not found:
                 raise RuntimeError(f"placeholder {n} missing from the editor")
+            await t.eval("document.querySelectorAll('textarea.article-editor-figure-caption').forEach(x=>x.dataset.seen='1')")
             await t.eval("document.execCommand('delete')")
             await asyncio.sleep(1)
             if await t.eval("[...document.querySelectorAll('.ProseMirror p')].some(p=>p.textContent.trim()==='[[IMG:%d]]')" % n):
@@ -394,7 +415,7 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
             await _confirm_dialog(t, "Add image or video")
             await asyncio.sleep(3)
             if im.get("caption_text"):
-                await t.eval("""(()=>{const x=[...document.querySelectorAll('textarea.article-editor-figure-caption')].find(x=>!x.value);
+                await t.eval("""(()=>{const x=[...document.querySelectorAll('textarea.article-editor-figure-caption')].find(x=>!x.dataset.seen);
                     if(x){x.scrollIntoView({block:'center'});x.focus();}})()""")
                 await t.send("Input.insertText", {"text": im["caption_text"]})
                 await asyncio.sleep(1)
@@ -418,7 +439,8 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
         STATE_PATH.write_text(json.dumps(state, indent=1))
         check["edit_url"], check["cover"] = edit, cover
         if shots:
-            await t.eval("window.scrollTo(0,0)")
+            # first shot: the title, the italic "what this is" line and the start of the summary
+            await t.eval("(()=>{const x=document.querySelector('.article-editor-headline__textarea');if(x)x.scrollIntoView({block:'start'});window.scrollBy(0,-90)})()")
             await asyncio.sleep(1)
             await _shot(t, f"{shots}_1.png")
             await t.eval("(()=>{const i=document.querySelector('.ProseMirror img');if(i)i.scrollIntoView({block:'center'})})()")
