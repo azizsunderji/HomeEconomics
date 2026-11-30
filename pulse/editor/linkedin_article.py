@@ -115,37 +115,52 @@ class _Ctx:
     def __init__(self) -> None:
         self.images: list[dict] = []
 
-    def image(self, caption: str, url: str) -> str:
+    def image(self, caption: str, url: str, prev_link: str = "") -> str:
         n = len(self.images) + 1
+        bare = re.sub(r"\s+", " ", caption).strip()
+        if re.fullmatch(r"(?:https?://)?(?:www\.)?[\w.-]+\.[a-z]{2,}(?:/\S*)?", bare):
+            link = bare if bare.startswith("http") else "https://" + bare
+        else:
+            m = _LINK_RE.search(caption)
+            link = m.group(2) if m else (prev_link or SIGNUP_URL)
         # LinkedIn's image block has its own plain-text caption field (250 characters); links in it are lost
         cap = re.sub(r"\s+", " ", _LINK_RE.sub(lambda m: m.group(1), caption)).strip()[:250]
         # Owner, 30 Nov 2026: the caption matches the draft's exactly, including bare ProMap share URLs
-        self.images.append({"n": n, "url": url, "caption_text": cap})
+        self.images.append({"n": n, "url": url, "caption_text": cap, "link": link})
         return f"<p>[[IMG:{n}]]</p>"
 
 
 def md_to_html(md: str, ctx: _Ctx) -> str:
-    """Entry/standfirst/paper markdown -> HTML. Context boxes become paragraphs led by a bold "Context:";
+    """Entry/standfirst/paper markdown -> HTML. Context boxes become italic block quotes led by "Context:";
     pull quotes become a block quote with the attribution after an em dash; images become placeholders."""
     out: list[str] = []
+    last = ""
+
+    def _last_link(text: str) -> str:
+        ms = list(_LINK_RE.finditer(text))
+        return ms[-1].group(2) if ms else ""
+
     for seg in _split_blocks(md):
         kind = seg[0]
         if kind == "text":
             out.append(_paras(seg[1]))
+            last = _last_link(seg[1]) or last
         elif kind == "image":
-            out.append(ctx.image(seg[1], seg[2]))
+            out.append(ctx.image(seg[1], seg[2], last))
         elif kind == "context":
             inner: list[str] = []
             for s in _split_blocks(seg[1]):
                 if s[0] == "text":
                     inner.append(_paras(s[1]))
                 elif s[0] == "image":
-                    inner.append(ctx.image(s[1], s[2]))
+                    inner.append(ctx.image(s[1], s[2], last))
             body = "".join(inner)
-            if body.startswith("<p>"):
-                body = "<p><strong>Context:</strong> " + body[3:]
+            # each paragraph becomes its own block quote (LinkedIn shows these as an italic quote block)
+            body = re.sub(r"<p>(.*?)</p>", r"<blockquote><p><em>\1</em></p></blockquote>", body)
+            if body.startswith("<blockquote><p><em>"):
+                body = "<blockquote><p><em>Context: " + body[len("<blockquote><p><em>"):]
             else:
-                body = "<p><strong>Context</strong></p>" + body
+                body = "<blockquote><p><em>Context</em></p></blockquote>" + body
             out.append(body)
         elif kind == "quote":
             who = f" — {_inline(seg[2])}" if seg[2] else ""
@@ -203,12 +218,15 @@ def build_article(briefing: dict) -> Article:
         t = _html.escape(paper["title"])
         parts.append("<h2>Paper of the Day</h2>")
         linked = f'<a href="{_html.escape(url, quote=True)}">{t}</a>' if url else t
-        parts.append(f"<p><strong>{linked}</strong></p>")
+        # title, authors and publication in one paragraph (owner: no gap between title and authors; LinkedIn's
+        # editor drops line breaks inside a paragraph, so they run on one line)
+        line = f"<strong>{linked}</strong>"
         if paper.get("authors"):
-            parts.append(f"<p>{_html.escape(paper['authors'])}</p>")
-        meta = " · ".join(x for x in (paper.get("publication"), paper.get("date")) if x)
+            line += f" by {_html.escape(paper['authors'])}."
+        meta = ", ".join(x for x in (paper.get("publication"), paper.get("date")) if x)
         if meta:
-            parts.append(f"<p><em>{_html.escape(meta)}</em></p>")
+            line += f" <em>{_html.escape(meta)}</em>"
+        parts.append(f"<p>{line}</p>")
         if (paper.get("key_finding") or "").strip():
             parts.append(f"<p><strong>{_inline(paper['key_finding'].strip())}</strong></p>")
         summ = md_to_html(paper.get("summary") or "", ctx)
@@ -344,6 +362,34 @@ async def _confirm_dialog(t, expect: str, timeout: float = 90) -> None:
     raise RuntimeError(f"dialog '{expect}' never became ready")
 
 
+async def _set_image_link(t, url: str, timeout: float = 30) -> None:
+    """In the 'Add image or video' dialog: Hyperlink -> type the URL -> Add (back to the image view)."""
+    dlg = "[...document.querySelectorAll('[role=dialog]')].find(d=>d.innerText.includes('Add image or video'))"
+    btn = """(()=>{const d=%s; if(!d) return null; const b=[...d.querySelectorAll('button')].find(b=>b.innerText.trim()===%s);
+        if(!b || b.disabled) return null; const r=b.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()"""
+    loop = asyncio.get_event_loop()
+    end = loop.time() + timeout
+    pt = None
+    while loop.time() < end and not pt:
+        pt = await t.eval(btn % (dlg, json.dumps("Hyperlink")))
+        if not pt:
+            await asyncio.sleep(1)
+    if not pt:
+        raise RuntimeError("image dialog has no Hyperlink button")
+    await _mouse_click(t, pt[0], pt[1])
+    await asyncio.sleep(1.5)
+    ok = await t.eval("(()=>{const d=%s; const i=d&&d.querySelector('input[placeholder*=URL]'); if(!i) return false; i.focus(); i.select(); return true})()" % dlg)
+    if not ok:
+        raise RuntimeError("hyperlink URL field not found")
+    await t.send("Input.insertText", {"text": url})
+    await asyncio.sleep(1)
+    pt = await t.eval(btn % (dlg, json.dumps("Add")))
+    if not pt:
+        raise RuntimeError("hyperlink Add button not ready")
+    await _mouse_click(t, pt[0], pt[1])
+    await asyncio.sleep(2)
+
+
 async def _shot(t, path: str) -> None:
     out = await t.send("Page.captureScreenshot", {"format": "png"})
     Path(path).write_bytes(base64.b64decode(out["result"]["data"]))
@@ -414,6 +460,8 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
             await _choose_file(t, """(()=>{const b=[...document.querySelectorAll('.scaffold-formatted-text-editor-icon-button')]
                 .find(b=>/image-medium/.test(b.innerHTML)); if(!b) return null; const r=b.getBoundingClientRect();
                 return [r.x+r.width/2,r.y+r.height/2]})()""", files[n])
+            if im.get("link"):
+                await _set_image_link(t, im["link"])
             await _confirm_dialog(t, "Add image or video")
             await asyncio.sleep(3)
             if im.get("caption_text"):
