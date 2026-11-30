@@ -1,10 +1,12 @@
 [Unit]
-Description=Housing at Noon: save today's edition as an UNPUBLISHED LinkedIn newsletter draft (never publishes)
+Description=Housing at Noon: publish the sent edition to the Home Economics LinkedIn newsletter (once per day)
 
 [Service]
 Type=oneshot
 WorkingDirectory=/home/aziz/work/HomeEconomics/pulse/editor
 EnvironmentFile=/home/aziz/.noon_env
-ExecStart=/home/aziz/work/pulse-venv/bin/python linkedin_article.py --draft-only
+# Exits at once (no browser) unless today's edition has status 'sent' and is not yet on LinkedIn.
+ExecStart=/home/aziz/work/pulse-venv/bin/python linkedin_article.py --publish
 StandardOutput=append:/home/aziz/work/noon/logs/linkedin.log
 StandardError=append:/home/aziz/work/noon/logs/linkedin.log
+TimeoutStartSec=1200

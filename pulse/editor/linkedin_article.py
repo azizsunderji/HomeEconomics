@@ -7,10 +7,11 @@ Two parts, kept separate so the first can be tested without a browser:
                                             in) to create/update a SAVED, UNPUBLISHED article draft attached
                                             to the newsletter.
 
-HARD RULE (owner, 30 Nov 2026): this module never publishes. Publishing emails every newsletter subscriber and
-cannot be undone. The browser step stops at the saved draft; `_refuse_publish_click` blocks any click on a
-Publish / Next / Schedule / Post control. A later `--publish` mode would be a separate, deliberate addition
-(it is not implemented; the CLI rejects it).
+Publishing (owner, 30 Nov 2026): `--publish` rebuilds the draft from the Noon edition and publishes it to the
+newsletter, which notifies every subscriber and cannot be undone. Guards: only an edition whose email has gone
+out (drafts status "sent"; --force overrides) and at most once per date (linkedin_drafts.json "published_at").
+noon-linkedin.timer runs it every 3 minutes, 12:00-23:57 ET on weekdays, so the issue follows the email
+whenever it is sent. A failure sends an alert email (sender.send_alert).
 
 Content (owner's brief): standfirst + sign-up line; free themes in full (headings, links, charts, context boxes
 as block quotes labelled "Context"); premium themes as the same ~32-word teaser the free email shows
@@ -22,6 +23,7 @@ Usage:
     python linkedin_article.py --date 2026-11-30 --print-html          # build only, no browser
     python linkedin_article.py --date 2026-11-30 --draft-only          # save the LinkedIn draft
     python linkedin_article.py --date 2026-11-30 --draft-only --shots out_prefix   # + screenshots
+    python linkedin_article.py --publish                                 # today, if sent and not yet published
 """
 from __future__ import annotations
 
@@ -519,20 +521,74 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
         return check
 
 
+def commentary(art: "Article", briefing: dict) -> str:
+    """The feed post that carries the article (LinkedIn's 'Tell your network...' box)."""
+    entries = _sorted_entries(briefing)
+    lead = _cap_title(entries[0].get("title", "")) if entries else ""
+    more = len(entries) - 1
+    tail = f", plus {more} more themes" if more > 0 else ""
+    return (f"Today's Housing at Noon, my daily roundup of the housing conversation: {lead}{tail}. "
+            f"The daily email arrives at noon; sign up free at {SIGNUP_URL}")
+
+
+async def _publish(date: str, edit_url: str, text: str) -> dict:
+    """Open the saved draft, press the editor's Next, write the feed post, press Publish. Returns the result."""
+    from cdp_tab import CdpTab
+    async with CdpTab(max_loads=4) as t:
+        await t.send("Page.enable")
+        await t.goto(edit_url, settle=9, ready="!!document.querySelector('.ProseMirror')")
+        await asyncio.sleep(3)
+        pt = await t.eval("""(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Next' && !b.closest('[role=dialog]'));
+            if(!b) return null; const r=b.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()""")
+        if not pt:
+            raise RuntimeError("editor Next button not found")
+        await _mouse_click(t, pt[0], pt[1])
+        dlg = "[...document.querySelectorAll('[role=dialog]')].find(d=>/Tell your network|Post to Anyone/.test(d.innerText))"
+        for _ in range(20):
+            await asyncio.sleep(1)
+            if await t.eval(f"!!({dlg})"):
+                break
+        else:
+            raise RuntimeError("publish panel did not open")
+        ok = await t.eval("(()=>{const d=%s; const e=d.querySelector('.ql-editor'); if(!e) return false; e.focus(); return true})()" % dlg)
+        if not ok:
+            raise RuntimeError("feed-post text box not found")
+        await t.send("Input.insertText", {"text": text})
+        await asyncio.sleep(2)
+        pt = await t.eval("""(()=>{const d=%s; const b=[...d.querySelectorAll('button')].find(b=>b.innerText.trim()==='Publish');
+            if(!b || b.disabled) return null; const r=b.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()""" % dlg)
+        if not pt:
+            raise RuntimeError("Publish button not ready")
+        await _mouse_click(t, pt[0], pt[1])
+        url = ""
+        for _ in range(40):
+            await asyncio.sleep(1.5)
+            href = await t.eval("location.href")
+            if "/article/edit/" not in href:
+                url = href
+                break
+            if not await t.eval(f"!!({dlg})") and await t.eval("/published|Your newsletter|View/.test(document.body.innerText)"):
+                url = href
+                break
+        return {"published": True, "landing_url": url}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--date", default=None, help="edition date YYYY-MM-DD (default: today, US Eastern)")
     ap.add_argument("--print-html", action="store_true", help="build the article and print it; no browser")
     ap.add_argument("--draft-only", action="store_true", help="create/update the saved, unpublished LinkedIn draft")
-    ap.add_argument("--publish", action="store_true", help="NOT IMPLEMENTED: this tool never publishes")
+    ap.add_argument("--publish", action="store_true",
+                    help="rebuild the draft from the SENT edition and publish it to the Home Economics newsletter "
+                         "(notifies every subscriber; once per date)")
+    ap.add_argument("--force", action="store_true", help="with --publish: allow an edition whose email was not sent")
     ap.add_argument("--shots", default=None, help="screenshot path prefix for --draft-only")
     ap.add_argument("--new", action="store_true", help="ignore a stored draft URL and create a fresh draft")
     a = ap.parse_args(argv)
-    if a.publish:
-        print("--publish is deliberately not implemented.", file=sys.stderr)
-        return 2
     import drafts
     date = a.date or drafts.today_et()
+    if a.publish:
+        return _publish_cli(date, a.force)
     art = build_article(load_briefing(date))
     if a.print_html or not a.draft_only:
         print(art.title, f"\n[{art.n_free} free, {art.n_premium} premium, {len(art.images)} images, cover={art.cover_url}]\n")
@@ -541,6 +597,41 @@ def main(argv: list[str] | None = None) -> int:
     res = asyncio.run(_draft_only(date, art, a.shots, reuse=not a.new))
     print(json.dumps(res, indent=1))
     return 0
+
+
+def _publish_cli(date: str, force: bool) -> int:
+    import drafts
+    state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
+    if state.get(date, {}).get("published_at"):
+        print(f"{date}: already published at {state[date]['published_at']}")
+        return 0
+    row = drafts.get(date)
+    if row is None:
+        print(f"{date}: no Noon draft; nothing to publish")
+        return 0
+    if row["status"] != "sent" and not force:
+        print(f"{date}: Noon edition status is {row['status']!r}, not sent; not publishing to LinkedIn")
+        return 0
+    try:
+        briefing = load_briefing(date)
+        art = build_article(briefing)
+        res = asyncio.run(_draft_only(date, art, None, reuse=True))
+        state = json.loads(STATE_PATH.read_text())
+        pub = asyncio.run(_publish(date, state[date]["edit_url"], commentary(art, briefing)))
+        from datetime import datetime, timezone
+        state[date].update({"published_at": datetime.now(timezone.utc).isoformat(), **pub})
+        STATE_PATH.write_text(json.dumps(state, indent=1))
+        print(json.dumps({"draft": {k: res[k] for k in ("imgs", "links", "status") if k in res}, **state[date]}, indent=1))
+        return 0
+    except Exception as e:  # noqa: BLE001
+        try:
+            import sender
+            sender.send_alert(f"LinkedIn issue not published for {date}",
+                              f"The LinkedIn newsletter step failed: {e}. The draft may be half-built; nothing was "
+                              f"published unless LinkedIn shows the issue. Log: ~/work/noon/logs/linkedin.log")
+        except Exception:  # noqa: BLE001
+            pass
+        raise
 
 
 if __name__ == "__main__":
