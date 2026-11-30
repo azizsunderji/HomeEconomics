@@ -1,0 +1,12 @@
+# NOT INSTALLED, NOT ENABLED (owner, 30 Nov 2026: draft-only until he turns it on).
+# To enable later: copy both files to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now noon-linkedin.timer
+[Unit]
+Description=LinkedIn draft of the day's Housing at Noon, 2:00 pm US Eastern, Monday to Friday
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 14:00:00 America/New_York
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,460 @@
+"""Housing at Noon -> LinkedIn newsletter article ("Home Economics", the owner's personal newsletter).
+
+Two parts, kept separate so the first can be tested without a browser:
+
+  build_article(briefing) -> Article        pure function: Noon draft JSON -> title + body HTML (+ images)
+  --draft-only                              drives the always-on Chrome (CDP 127.0.0.1:9223, LinkedIn logged
+                                            in) to create/update a SAVED, UNPUBLISHED article draft attached
+                                            to the newsletter.
+
+HARD RULE (owner, 30 Nov 2026): this module never publishes. Publishing emails every newsletter subscriber and
+cannot be undone. The browser step stops at the saved draft; `_refuse_publish_click` blocks any click on a
+Publish / Next / Schedule / Post control. A later `--publish` mode would be a separate, deliberate addition
+(it is not implemented; the CLI rejects it).
+
+Content (owner's brief): standfirst + sign-up line; free themes in full (headings, links, charts, context boxes
+as block quotes labelled "Context"); premium themes as the same ~32-word teaser the free email shows
+(`email_lunch._locked_teaser`) with "Upgrade to read →"; Paper of the Day; closing sign-up line. Excluded:
+"Home from Home Economics" (`_own_posts`), front pages, footer, unsubscribe, pills.
+
+Usage:
+    set -a; . ~/.noon_env; set +a
+    python linkedin_article.py --date 2026-11-30 --print-html          # build only, no browser
+    python linkedin_article.py --date 2026-11-30 --draft-only          # save the LinkedIn draft
+    python linkedin_article.py --date 2026-11-30 --draft-only --shots out_prefix   # + screenshots
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import html as _html
+import json
+import os
+import re
+import sys
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import paths  # noqa: F401  (puts pulse/scripts on sys.path)
+from delivery import email_lunch as el
+from delivery.email_lunch import (  # noqa: E402
+    FREE_ENTRY_COUNT, UPGRADE_URL, _locked_teaser, _split_blocks, _quote_parts,
+)
+
+SIGNUP_URL = "https://homeeconomics.us/noon"          # resolves (HTTP 200); the sign-up page in the app
+TITLE_PREFIX = "Housing at Noon: "
+NEWSLETTER_URL = "https://www.linkedin.com/newsletters/home-economics-7100905873996165121/"
+STATE_PATH = Path(os.environ.get("NOON_LOG_DIR", str(Path.home() / "work" / "noon" / "logs"))).parent / "linkedin_drafts.json"
+IMG_DIR = Path(os.environ.get("NOON_LOG_DIR", str(Path.home() / "work" / "noon" / "logs"))).parent / "linkedin_images"
+LI_TITLE_MAX = 150  # LinkedIn's article title limit
+
+SIGNUP_LINE_MD = f"Get Housing at Noon by email every weekday at noon: [sign up free →]({SIGNUP_URL})"
+CLOSING_LINE_MD = f"Housing at Noon arrives by email every weekday at noon. [Sign up free →]({SIGNUP_URL})"
+
+
+@dataclass
+class Article:
+    title: str
+    html: str                      # body; image spots are `<p>[[IMG:n]]</p>` placeholders
+    images: list[dict] = field(default_factory=list)   # [{"n": 1, "url": ..., "caption_text": ...}]
+    cover_url: str = ""
+    n_free: int = 0
+    n_premium: int = 0
+
+
+# ── markdown -> HTML (the small dialect the editor writes) ──────────────────
+
+_LINK_RE = re.compile(r"""\[([^\]\n]*)\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
+_BULLET_RE = re.compile(r"^[-*•]\s+")
+_BARE_URL_RE = re.compile(r"(?<![\"'>=])(https?://[^\s<>)\]]+[^\s<>)\].,;:!?])")
+
+
+def _inline(md: str) -> str:
+    """Inline markdown -> HTML: links (title attr dropped), **bold**, *italic*; everything else escaped."""
+    stash: list[str] = []
+
+    def _keep(m: re.Match) -> str:
+        label, url = m.group(1), m.group(2)
+        stash.append(f'<a href="{_html.escape(url, quote=True)}">{_html.escape(label)}</a>')
+        return f"\x00{len(stash) - 1}\x00"
+
+    t = _LINK_RE.sub(_keep, str(md))
+    t = _html.escape(t, quote=False)
+    t = _BARE_URL_RE.sub(lambda m: f'<a href="{m.group(1)}">{m.group(1)}</a>', t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+    t = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", t)
+    return re.sub(r"\x00(\d+)\x00", lambda m: stash[int(m.group(1))], t)
+
+
+def _paras(md: str, tag: str = "p") -> str:
+    """Blank-line separated paragraphs (and "- " bullet runs) -> HTML."""
+    out: list[str] = []
+    for block in re.split(r"\n\s*\n", str(md).strip()):
+        block = block.strip()
+        if not block:
+            continue
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        if all(re.match(r"^[-*•]\s+", ln) for ln in lines):
+            items = [_inline(_BULLET_RE.sub("", ln)) for ln in lines]
+            out.append("<ul>" + "".join(f"<li>{x}</li>" for x in items) + "</ul>")
+        else:
+            out.append(f"<{tag}>{_inline(' '.join(lines))}</{tag}>")
+    return "".join(out)
+
+
+class _Ctx:
+    """Collects image placeholders while converting."""
+    def __init__(self) -> None:
+        self.images: list[dict] = []
+
+    def image(self, caption: str, url: str) -> str:
+        n = len(self.images) + 1
+        # LinkedIn's image block has its own plain-text caption field (250 characters); links in it are lost
+        cap = re.sub(r"\s+", " ", _LINK_RE.sub(lambda m: m.group(1), caption)).strip()[:250]
+        self.images.append({"n": n, "url": url, "caption_text": cap})
+        return f"<p>[[IMG:{n}]]</p>"
+
+
+def md_to_html(md: str, ctx: _Ctx) -> str:
+    """Entry/standfirst/paper markdown -> HTML. Context boxes become a block quote headed "Context";
+    pull quotes become a block quote with the attribution after an em dash; images become placeholders."""
+    out: list[str] = []
+    for seg in _split_blocks(md):
+        kind = seg[0]
+        if kind == "text":
+            out.append(_paras(seg[1]))
+        elif kind == "image":
+            out.append(ctx.image(seg[1], seg[2]))
+        elif kind == "context":
+            inner: list[str] = []
+            for s in _split_blocks(seg[1]):
+                if s[0] == "text":
+                    inner.append(_paras(s[1]))
+                elif s[0] == "image":
+                    inner.append(ctx.image(s[1], s[2]))
+            out.append("<blockquote><p><strong>Context</strong></p>" + "".join(inner) + "</blockquote>")
+        elif kind == "quote":
+            who = f"<p>— {_inline(seg[2])}</p>" if seg[2] else ""
+            out.append(f"<blockquote><p>{_inline(seg[1])}</p>{who}</blockquote>")
+    return "".join(out)
+
+
+# ── the article ──────────────────────────────────────────────────────────────
+
+def _sorted_entries(briefing: dict) -> list[dict]:
+    entries = [e for e in (briefing.get("entries") or []) if isinstance(e, dict)]
+    entries.sort(key=lambda e: (e.get("rank") is None, e.get("rank", 10**6)))
+    return entries
+
+
+def _cap_title(t: str) -> str:
+    t = (t or "").strip()
+    return t[:1].upper() + t[1:]
+
+
+def build_article(briefing: dict) -> Article:
+    """Pure function: the Noon draft JSON -> LinkedIn article (title, body HTML, image list, cover)."""
+    ctx = _Ctx()
+    entries = _sorted_entries(briefing)
+    shown, withheld = el._split_entries(entries, "free")
+    locked = {id(e) for e in withheld}
+
+    lead = _cap_title(entries[0].get("title", "")) if entries else ""
+    title = (TITLE_PREFIX + lead).strip()
+    if len(title) > LI_TITLE_MAX:
+        title = title[: LI_TITLE_MAX - 1].rstrip() + "…"
+
+    parts: list[str] = []
+    intro, _src = el._intro_text(briefing, entries)
+    if intro:
+        parts.append(md_to_html(intro, ctx))
+    parts.append(_paras(SIGNUP_LINE_MD))
+
+    for i, e in enumerate(entries, start=1):
+        num = e.get("rank") if isinstance(e.get("rank"), int) else i
+        head = f"<h2>{num}. {_html.escape(_cap_title(e.get('title', '')))}</h2>"
+        if id(e) in locked:
+            teaser = _locked_teaser(e.get("summary") or "")
+            # LinkedIn turns "Realtor.com" into a live link on paste; a word joiner after the dot stops that
+            teaser = re.sub(r"(?<=[A-Za-z0-9])\.(?=(?:com|org|net|gov|edu|io|us|co)\b)", ".\u2060", teaser)
+            parts.append(head + f'<p>{_html.escape(teaser)} <a href="{UPGRADE_URL}">Upgrade to read →</a></p>')
+        else:
+            parts.append(head + md_to_html((e.get("summary") or "").strip(), ctx))
+
+    paper = briefing.get("paper_of_the_day")
+    if isinstance(paper, dict) and paper.get("title"):
+        url = paper.get("url") or ""
+        t = _html.escape(paper["title"])
+        parts.append("<h2>Paper of the Day</h2>")
+        linked = f'<a href="{_html.escape(url, quote=True)}">{t}</a>' if url else t
+        parts.append(f"<p><strong>{linked}</strong></p>")
+        if paper.get("authors"):
+            parts.append(f"<p>{_html.escape(paper['authors'])}</p>")
+        meta = " · ".join(x for x in (paper.get("publication"), paper.get("date")) if x)
+        if meta:
+            parts.append(f"<p><em>{_html.escape(meta)}</em></p>")
+        if (paper.get("key_finding") or "").strip():
+            parts.append(f"<p><strong>{_inline(paper['key_finding'].strip())}</strong></p>")
+        parts.append(md_to_html(paper.get("summary") or "", ctx))
+        if url:
+            parts.append(f'<p><a href="{_html.escape(url, quote=True)}">Read the paper →</a></p>')
+
+    parts.append(_paras(CLOSING_LINE_MD))
+
+    # cover: the lead theme's first chart (else the first image anywhere)
+    lead_imgs = [m.group(2) for m in el._MD_IMAGE_RE.finditer(entries[0].get("summary") or "")] if entries else []
+    cover = lead_imgs[0] if lead_imgs else (ctx.images[0]["url"] if ctx.images else "")
+    return Article(title=title, html="".join(parts), images=ctx.images, cover_url=cover,
+                   n_free=len(shown), n_premium=len(withheld))
+
+
+def load_briefing(date: str) -> dict:
+    """Read-only: the editor's draft JSON for `date` (never saves)."""
+    import drafts
+    row = drafts.get(date)
+    if not row:
+        raise SystemExit(f"no Noon draft for {date}")
+    j = row["json"]
+    return json.loads(j) if isinstance(j, str) else j
+
+
+# ── browser step ────────────────────────────────────────────────────────────
+
+_BLOCKED = re.compile(r"\b(publish|next|schedule|post|share|send)\b", re.I)
+
+
+def _refuse_publish_click(label: str) -> None:
+    if _BLOCKED.search(label or ""):
+        raise RuntimeError(f"refusing to click '{label}': this tool never publishes")
+
+
+def download_images(art: Article) -> dict[int, Path]:
+    IMG_DIR.mkdir(parents=True, exist_ok=True)
+    paths_: dict[int, Path] = {}
+    urls = [(0, art.cover_url)] if art.cover_url else []
+    urls += [(im["n"], im["url"]) for im in art.images]
+    for n, u in urls:
+        ext = os.path.splitext(u.split("?")[0])[1] or ".jpg"
+        p = IMG_DIR / (re.sub(r"\W+", "_", os.path.splitext(u.split("/")[-1])[0]) + ext)
+        if not p.exists():
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+            p.write_bytes(urllib.request.urlopen(req, timeout=60).read())
+        paths_[n] = p
+    return paths_
+
+
+PASTE_JS = r"""
+(html) => {
+  const ed = document.querySelector('.ProseMirror');
+  ed.focus();
+  const dt = new DataTransfer();
+  dt.setData('text/html', html);
+  dt.setData('text/plain', html.replace(/<[^>]+>/g, ' '));
+  ed.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+  return ed.innerHTML.length;
+}
+"""
+
+# Dialogs the tool may confirm with their own "Next" (it confirms the image, it does not publish).
+_ALLOWED_DIALOGS = ("Add cover image or video", "Add image or video")
+
+
+async def _mouse_click(t, x: float, y: float) -> None:
+    for typ in ("mouseMoved", "mousePressed", "mouseReleased"):
+        await t.send("Input.dispatchMouseEvent", {"type": typ, "x": x, "y": y, "button": "left",
+                                                  "buttons": 1 if typ != "mouseReleased" else 0, "clickCount": 1})
+        await asyncio.sleep(0.15)
+
+
+async def _key(t, key: str, code: str, vk: int) -> None:
+    for typ in ("keyDown", "keyUp"):
+        await t.send("Input.dispatchKeyEvent", {"type": typ, "key": key, "code": code, "windowsVirtualKeyCode": vk})
+
+
+async def _choose_file(t, point_js: str, path: Path, timeout: float = 20) -> None:
+    """Real mouse click at the point `point_js` returns ([x, y]); the file chooser it opens is intercepted
+    and answered with `path` (a programmatic .click() has no user activation, so Chrome would not open it)."""
+    await t.send("Page.setInterceptFileChooserDialog", {"enabled": True})
+    pt = await t.eval(point_js)
+    if not pt:
+        raise RuntimeError("upload control not found")
+    for typ in ("mouseMoved", "mousePressed", "mouseReleased"):
+        t._n += 1
+        await t.ws.send(json.dumps({"id": t._n, "method": "Input.dispatchMouseEvent", "params": {
+            "type": typ, "x": pt[0], "y": pt[1], "button": "left", "buttons": 1 if typ != "mouseReleased" else 0,
+            "clickCount": 1}}))
+        await asyncio.sleep(0.15)
+    got = None
+    loop = asyncio.get_event_loop()
+    end = loop.time() + timeout
+    while loop.time() < end:
+        m = json.loads(await asyncio.wait_for(t.ws.recv(), timeout=timeout))
+        if m.get("method") == "Page.fileChooserOpened":
+            got = m["params"]
+            break
+    if not got:
+        await t.send("Page.setInterceptFileChooserDialog", {"enabled": False})
+        raise RuntimeError("file chooser did not open")
+    await t.send("DOM.setFileInputFiles", {"files": [str(path)], "backendNodeId": got["backendNodeId"]})
+    await t.send("Page.setInterceptFileChooserDialog", {"enabled": False})
+
+
+async def _confirm_dialog(t, expect: str, timeout: float = 90) -> None:
+    """Wait for the image dialog named `expect`, then press ITS Next (confirms the image; nothing is published).
+    Refuses any dialog not in _ALLOWED_DIALOGS."""
+    if expect not in _ALLOWED_DIALOGS:
+        raise RuntimeError(f"dialog '{expect}' not allowed")
+    js = """(()=>{const d=[...document.querySelectorAll('[role=dialog]')].find(d=>d.innerText.includes(%s));
+        if(!d) return null; const b=[...d.querySelectorAll('button')].find(b=>b.innerText.trim()==='Next');
+        if(!b || b.disabled) return null; const r=b.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()""" % json.dumps(expect)
+    loop = asyncio.get_event_loop()
+    end = loop.time() + timeout
+    while loop.time() < end:
+        pt = await t.eval(js)
+        if pt:
+            await asyncio.sleep(1.5)
+            await _mouse_click(t, pt[0], pt[1])
+            await asyncio.sleep(3)
+            return
+        await asyncio.sleep(1)
+    raise RuntimeError(f"dialog '{expect}' never became ready")
+
+
+async def _shot(t, path: str) -> None:
+    out = await t.send("Page.captureScreenshot", {"format": "png"})
+    Path(path).write_bytes(base64.b64decode(out["result"]["data"]))
+
+
+async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = True) -> dict:
+    """Create or update the SAVED, UNPUBLISHED LinkedIn draft for `date`. Never clicks Publish/Next/Schedule
+    on the editor itself; the only "Next" pressed is inside the cover/image upload dialogs."""
+    from cdp_tab import CdpTab
+    files = download_images(art)
+    state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
+    edit_url = state.get(date, {}).get("edit_url") if reuse else None
+    async with CdpTab(max_loads=6) as t:
+        await t.send("Page.enable")
+        await t.send("DOM.enable")
+        if edit_url:
+            await t.goto(edit_url, settle=9, ready="!!document.querySelector('.ProseMirror')")
+        else:
+            await t.goto(NEWSLETTER_URL, settle=8,
+                         ready="[...document.querySelectorAll('button')].some(b=>/Create new edition/i.test(b.innerText))")
+            # "Create new edition" only opens the editor with the Home Economics newsletter pre-selected
+            ok = await t.eval("""(()=>{const b=[...document.querySelectorAll('button')].find(x=>/Create new edition/i.test(x.innerText));
+                                     if(!b) return false; b.click(); return true})()""")
+            if not ok:
+                raise RuntimeError("'Create new edition' button not found")
+            for _ in range(30):
+                await asyncio.sleep(1)
+                if await t.eval("!!document.querySelector('.ProseMirror') && !!document.querySelector('.article-editor-headline__textarea')"):
+                    break
+        await asyncio.sleep(2)
+
+        # title
+        await t.eval("(()=>{const x=document.querySelector('.article-editor-headline__textarea');x.focus();x.select()})()")
+        await t.send("Input.insertText", {"text": art.title})
+        await asyncio.sleep(1)
+
+        # body: clear, then paste the HTML (links, headings, block quotes survive; image spots are placeholders)
+        await t.eval("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();document.execCommand('selectAll')})()")
+        await _key(t, "Delete", "Delete", 46)
+        await asyncio.sleep(1)
+        await t.eval(f"({PASTE_JS})({json.dumps(art.html)})")
+        await asyncio.sleep(4)
+
+        # cover (only when the editor still offers the empty cover slot)
+        cover = "none"
+        if art.cover_url and await t.eval("[...document.querySelectorAll('button')].some(b=>/Upload from computer/i.test(b.innerText))"):
+            await _choose_file(t, """(()=>{const b=[...document.querySelectorAll('button')].find(b=>/Upload from computer/i.test(b.innerText));
+                b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()""", files[0])
+            await _confirm_dialog(t, "Add cover image or video")
+            cover = "uploaded"
+        elif art.cover_url:
+            cover = "kept existing"
+
+        # body images: select each placeholder paragraph, delete it, upload through the toolbar image button
+        for im in art.images:
+            n = im["n"]
+            found = await t.eval("""(()=>{const ed=document.querySelector('.ProseMirror');
+                const p=[...ed.querySelectorAll('p')].find(p=>p.textContent.trim()==='[[IMG:%d]]'); if(!p) return false;
+                ed.focus(); p.scrollIntoView({block:'center'}); const r=document.createRange(); r.selectNodeContents(p);
+                const s=getSelection(); s.removeAllRanges(); s.addRange(r); return true})()""" % n)
+            if not found:
+                raise RuntimeError(f"placeholder {n} missing from the editor")
+            await t.eval("document.execCommand('delete')")
+            await asyncio.sleep(1)
+            if await t.eval("[...document.querySelectorAll('.ProseMirror p')].some(p=>p.textContent.trim()==='[[IMG:%d]]')" % n):
+                raise RuntimeError(f"placeholder {n} could not be cleared")
+            await _choose_file(t, """(()=>{const b=[...document.querySelectorAll('.scaffold-formatted-text-editor-icon-button')]
+                .find(b=>/image-medium/.test(b.innerHTML)); if(!b) return null; const r=b.getBoundingClientRect();
+                return [r.x+r.width/2,r.y+r.height/2]})()""", files[n])
+            await _confirm_dialog(t, "Add image or video")
+            await asyncio.sleep(3)
+            if im.get("caption_text"):
+                await t.eval("""(()=>{const x=[...document.querySelectorAll('textarea.article-editor-figure-caption')].find(x=>!x.value);
+                    if(x){x.scrollIntoView({block:'center'});x.focus();}})()""")
+                await t.send("Input.insertText", {"text": im["caption_text"]})
+                await asyncio.sleep(1)
+
+        # verify
+        await asyncio.sleep(5)
+        check = json.loads(await t.eval(r"""JSON.stringify((()=>{const ed=document.querySelector('.ProseMirror');
+            return {url:location.href, title:document.querySelector('.article-editor-headline__textarea').value,
+              headings:ed.querySelectorAll('h1,h2,h3').length, links:ed.querySelectorAll('a[href]').length,
+              imgs:ed.querySelectorAll('img').length, blockquotes:ed.querySelectorAll('blockquote').length,
+              leftover_placeholders:(ed.innerText.match(/\[\[IMG:\d+\]\]/g)||[]).length,
+              img_prev:(()=>{const i=ed.querySelector('img');const f=i&&(i.closest('figure')||i.parentElement);const pr=f&&f.previousElementSibling;return pr?pr.innerText.slice(-60):null})(),
+              img_caption:(()=>{const x=ed.querySelector('textarea.article-editor-figure-caption');return x?x.value:null})(),
+              hrefs:[...ed.querySelectorAll('a[href]')].map(a=>a.href),
+              newsletter:(document.body.innerText.match(/Home Economics/)||[null])[0]}})())"""))
+        m = re.search(r"/article/edit/(\d+)", check["url"])
+        if not m:
+            raise RuntimeError(f"editor never produced a draft id (url {check['url']})")
+        edit = f"https://www.linkedin.com/article/edit/{m.group(1)}/"
+        state[date] = {"edit_url": edit, "title": art.title}
+        STATE_PATH.write_text(json.dumps(state, indent=1))
+        check["edit_url"], check["cover"] = edit, cover
+        if shots:
+            await t.eval("window.scrollTo(0,0)")
+            await asyncio.sleep(1)
+            await _shot(t, f"{shots}_1.png")
+            await t.eval("(()=>{const i=document.querySelector('.ProseMirror img');if(i)i.scrollIntoView({block:'center'})})()")
+            await asyncio.sleep(1)
+            await _shot(t, f"{shots}_2.png")
+            await t.eval(r"(()=>{const h=[...document.querySelectorAll('.ProseMirror h3')].find(h=>/^6\./.test(h.innerText));if(h)h.scrollIntoView({block:'start'})})()")
+            await asyncio.sleep(1)
+            await _shot(t, f"{shots}_3.png")
+        await asyncio.sleep(3)
+        check["status"] = await t.eval(r"(document.body.innerText.match(/Draft[^\n]*/)||[''])[0]")
+        return check
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--date", default=None, help="edition date YYYY-MM-DD (default: today, US Eastern)")
+    ap.add_argument("--print-html", action="store_true", help="build the article and print it; no browser")
+    ap.add_argument("--draft-only", action="store_true", help="create/update the saved, unpublished LinkedIn draft")
+    ap.add_argument("--publish", action="store_true", help="NOT IMPLEMENTED: this tool never publishes")
+    ap.add_argument("--shots", default=None, help="screenshot path prefix for --draft-only")
+    ap.add_argument("--new", action="store_true", help="ignore a stored draft URL and create a fresh draft")
+    a = ap.parse_args(argv)
+    if a.publish:
+        print("--publish is deliberately not implemented.", file=sys.stderr)
+        return 2
+    import drafts
+    date = a.date or drafts.today_et()
+    art = build_article(load_briefing(date))
+    if a.print_html or not a.draft_only:
+        print(art.title, f"\n[{art.n_free} free, {art.n_premium} premium, {len(art.images)} images, cover={art.cover_url}]\n")
+        print(art.html)
+        return 0
+    res = asyncio.run(_draft_only(date, art, a.shots, reuse=not a.new))
+    print(json.dumps(res, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
