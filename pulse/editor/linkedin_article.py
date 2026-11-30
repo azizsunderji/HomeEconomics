@@ -120,20 +120,13 @@ class _Ctx:
         n = len(self.images) + 1
         # LinkedIn's image block has its own plain-text caption field (250 characters); links in it are lost
         cap = re.sub(r"\s+", " ", _LINK_RE.sub(lambda m: m.group(1), caption)).strip()[:250]
-        link = ""
-        if re.fullmatch(r"(?:https?://)?(?:www\.)?[\w.-]+\.[a-z]{2,}(?:/\S*)?", cap):
-            # a bare URL as the caption (ProMap share links): a raw address in the plain caption field
-            # looks broken on LinkedIn, so link it under the image instead
-            href = cap if cap.startswith("http") else "https://" + cap
-            label = "Explore this map →" if "thepromap.com" in href else _html.escape(re.sub(r"^https?://(www\.)?", "", href).split("/")[0]) + " →"
-            link = f'<p><a href="{_html.escape(href, quote=True)}">{label}</a></p>'
-            cap = ""
+        # Owner, 30 Nov 2026: the caption matches the draft's exactly, including bare ProMap share URLs
         self.images.append({"n": n, "url": url, "caption_text": cap})
-        return f"<p>[[IMG:{n}]]</p>" + link
+        return f"<p>[[IMG:{n}]]</p>"
 
 
 def md_to_html(md: str, ctx: _Ctx) -> str:
-    """Entry/standfirst/paper markdown -> HTML. Context boxes become a block quote headed "Context";
+    """Entry/standfirst/paper markdown -> HTML. Context boxes become paragraphs led by a bold "Context:";
     pull quotes become a block quote with the attribution after an em dash; images become placeholders."""
     out: list[str] = []
     for seg in _split_blocks(md):
@@ -149,10 +142,15 @@ def md_to_html(md: str, ctx: _Ctx) -> str:
                     inner.append(_paras(s[1]))
                 elif s[0] == "image":
                     inner.append(ctx.image(s[1], s[2]))
-            out.append("<blockquote><p><strong>Context</strong></p>" + "".join(inner) + "</blockquote>")
+            body = "".join(inner)
+            if body.startswith("<p>"):
+                body = "<p><strong>Context:</strong> " + body[3:]
+            else:
+                body = "<p><strong>Context</strong></p>" + body
+            out.append(body)
         elif kind == "quote":
-            who = f"<p>— {_inline(seg[2])}</p>" if seg[2] else ""
-            out.append(f"<blockquote><p>{_inline(seg[1])}</p>{who}</blockquote>")
+            who = f" — {_inline(seg[2])}" if seg[2] else ""
+            out.append(f"<blockquote><p>{_inline(seg[1])}{who}</p></blockquote>")
     return "".join(out)
 
 
@@ -214,9 +212,14 @@ def build_article(briefing: dict) -> Article:
             parts.append(f"<p><em>{_html.escape(meta)}</em></p>")
         if (paper.get("key_finding") or "").strip():
             parts.append(f"<p><strong>{_inline(paper['key_finding'].strip())}</strong></p>")
-        parts.append(md_to_html(paper.get("summary") or "", ctx))
+        summ = md_to_html(paper.get("summary") or "", ctx)
         if url:
-            parts.append(f'<p><a href="{_html.escape(url, quote=True)}">Read the paper →</a></p>')
+            link = f'<a href="{_html.escape(url, quote=True)}">Read the paper →</a>'
+            if summ.endswith("</p>"):
+                summ = summ[:-4] + " " + link + "</p>"
+            else:
+                summ += f"<p>{link}</p>"
+        parts.append(summ)
 
     parts.append(_paras(CLOSING_LINE_MD))
 
@@ -419,6 +422,21 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
                     if(x){x.scrollIntoView({block:'center'});x.focus();}})()""")
                 await t.send("Input.insertText", {"text": im["caption_text"]})
                 await asyncio.sleep(1)
+
+        # LinkedIn leaves an empty paragraph under each uploaded image (a big gap): put the caret in it
+        # and forward-delete, which removes the empty block and keeps the next one
+        for _ in range(3 * len(art.images) + 3):
+            pos = await t.eval("""(()=>{const ed=document.querySelector('.ProseMirror');
+                const p=[...ed.querySelectorAll(':scope > p')].find(p=>!p.textContent.trim() && !p.querySelector('img')
+                    && p.previousElementSibling && /FIGURE|DIV/.test(p.previousElementSibling.tagName)
+                    && p.previousElementSibling.querySelector('img') && p.nextElementSibling);
+                if(!p) return false; p.scrollIntoView({block:'center'}); ed.focus();
+                const r=document.createRange(); r.setStart(p,0); r.collapse(true);
+                const s=getSelection(); s.removeAllRanges(); s.addRange(r); return true})()""")
+            if not pos:
+                break
+            await _key(t, "Delete", "Delete", 46)
+            await asyncio.sleep(0.6)
 
         # verify
         await asyncio.sleep(5)
