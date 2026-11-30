@@ -52,9 +52,8 @@ LI_TITLE_MAX = 150  # LinkedIn's article title limit
 
 # Owner, 30 Nov 2026: open by saying what this is, short and in italics.
 ABOUT_TEXT = ("Housing at Noon is a daily roundup of the housing conversation: the themes running through "
-              "social media, Substack, the mainstream press and new data, with Home Economics analysis, "
-              "charts from the Home Economics archive and charts made for the day. It arrives by email "
-              "every weekday at noon.")
+              "social media, Substack, the mainstream press and new data, with Home Economics analysis "
+              "and charts. It arrives by email every weekday at noon.")
 SUMMARY_HEADING = "Today's summary"
 THEMES_HEADING = "Today's themes"
 SIGNUP_LINE_MD = f"Get Housing at Noon by email every weekday at noon: [sign up free →]({SIGNUP_URL})"
