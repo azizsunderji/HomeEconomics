@@ -10,6 +10,7 @@ is the reliable primary method.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import logging
 import time
@@ -129,7 +130,10 @@ def _parse_post(post_data: dict, source_tag: str = "") -> PulseItem | None:
 
     return PulseItem(
         source="bluesky",
-        source_id=f"bsky_{hash(uri) & 0xFFFFFFFF:08x}",
+        # MD5 of the post URI, identical on every run. The built-in hash() is randomized per process, so each
+        # GitHub Actions run gave the same post a new ID and UNIQUE(source, source_id) never caught the repeat:
+        # 775 rows for 188 distinct posts on 2 Dec 2026 (owner, 2 Dec 2026: "fix it"). Same fix as rss_feeds.py.
+        source_id=f"bsky_{hashlib.md5(uri.encode()).hexdigest()[:12]}",
         url=web_url,
         title=record.get("text", "")[:200],
         body=record.get("text", ""),
