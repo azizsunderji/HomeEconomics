@@ -944,6 +944,14 @@ def _verb(v, up="rose", down="fell", flat="was unchanged") -> str:
     return up if v > 0.05 else down if v < -0.05 else flat
 
 
+def _updown(v) -> str:
+    """'6.1% lower than a year earlier' / 'unchanged from a year earlier' (owner, 2 Dec 2026: headline year over year)."""
+    if v != v:
+        return "n/a"          # build() swaps in a plain title when it sees "n/a"
+    return (f"{abs(v):.1f}% higher than a year earlier" if v > 0.05 else
+            f"{abs(v):.1f}% lower than a year earlier" if v < -0.05 else "unchanged from a year earlier")
+
+
 def _one(s, start):
     """One series, a dot on the latest point and nothing else on the line (owner, 21 Oct 2026: "We don't need the
     3-month average since it's so similar to the index. Get rid of all the ... annotations")."""
@@ -1003,9 +1011,10 @@ def b_housing_starts():
              Panel(_level(mf, "2016-01"), "Buildings with 5+ units", show_key=False)], ROW_BOT),
     ]
     yy = cur(yoy(h), h)
-    title = f"Housing starts {_verb(ch)} {abs(ch):.1f}% in {MONTHS[t.month - 1]}"
-    cap = (f"Starts {_verb(ch)} {abs(ch):.1f}% to a {h.iloc[-1]:,.0f}k annual rate in {month_year(t)} ({_signed(yy)} "
-           f"from a year earlier); single-family {sf.iloc[-1]:,.0f}k, 5+ units {mf.iloc[-1]:,.0f}k, permits {pm.iloc[-1]:,.0f}k.")
+    # owner, 2 Dec 2026 (general rule): headline year over year; do not report the month-over-month change
+    title = f"Housing starts were {_updown(yy)} in {MONTHS[t.month - 1]}"
+    cap = (f"Starts were a {h.iloc[-1]:,.0f}k annual rate in {month_year(t)}, {_signed(yy)} "
+           f"from a year earlier; single-family {sf.iloc[-1]:,.0f}k, 5+ units {mf.iloc[-1]:,.0f}k, permits {pm.iloc[-1]:,.0f}k.")
     src = "Source: Census Bureau and HUD, via FRED. Seasonally adjusted annual rates."
     return rows, None, 0, t, title, cap, src
 
@@ -1194,8 +1203,8 @@ def b_cpi_shelter():
                  Panel(_bars(pchg(rent), "2023-01"), "Rent, change from the previous month", ysuffix="%", zero=True,
                        show_key=False)], ROW_ONE)]
     title = f"CPI rent {_verb(cur(yr, rent))} {abs(cur(yr, rent)):.1f}% over the year to {MONTHS[t.month - 1]}"
-    cap = (f"In {month_year(t)} rent of primary residence was {_signed(cur(yr, rent))} from a year earlier "
-           f"({_signed(cur(pchg(rent), rent), 2)} on the month), owners' equivalent rent {_signed(cur(yo, oer))} and "
+    cap = (f"In {month_year(t)} rent of primary residence was {_signed(cur(yr, rent))} from a year earlier, "
+           f"owners' equivalent rent {_signed(cur(yo, oer))} and "
            f"all items {_signed(cur(yh, hd))}.")
     src = "Source: Bureau of Labor Statistics, via FRED. Seasonally adjusted."
     return rows, None, 0, t, title, cap, src
@@ -1225,9 +1234,10 @@ def b_construction_spending():
                        show_key=False),
                  Panel(_bars(y, "2016-01"), "Change from a year earlier", ysuffix="%", zero=True, show_key=False)],
                 ROW_ONE)]
-    title = f"Residential construction spending {_verb(ch)} {abs(ch):.1f}% in {MONTHS[t.month - 1]}"
+    # owner, 2 Dec 2026 (general rule): headline year over year; do not report the month-over-month change
+    title = f"Residential construction spending was {_updown(cur(y, s))} in {MONTHS[t.month - 1]}"
     cap = (f"Residential construction spending was ${s.iloc[-1]:,.0f} billion at an annual rate in {month_year(t)}, "
-           f"{_signed(ch)} on the month and {_signed(cur(y, s))} on the year (not adjusted for inflation).")
+           f"{_signed(cur(y, s))} from a year earlier (not adjusted for inflation).")
     src = "Source: Census Bureau, via FRED. Seasonally adjusted, current dollars."
     return rows, None, 0, t, title, cap, src
 
@@ -1544,12 +1554,11 @@ def b_pending_home_sales():
     if record:
         title = "Pending home sales fall to a record low" if ch < 0 else "Pending home sales hold at a record low"
     else:
-        title = (f"Pending home sales {'rise' if ch > 0.05 else 'fall' if ch < -0.05 else 'hold steady'}"
-                 + (f" {abs(ch):.1f}%" if abs(ch) > 0.05 else "") + f" in {mon}")
+        # owner, 2 Dec 2026 (general rule): headline year over year; do not report the month-over-month change
+        title = f"Pending home sales were {_updown(yy)} in {mon}"
     rec_txt = f", the lowest since the index began in {full.index.min().year}" if record else ""
-    cap = (f"NAR's Pending Home Sales Index {_verb(ch)} {abs(ch):.1f}% to {v:.1f} in {month_year(t)}{rec_txt} "
-           f"({_signed(yy)} from a year earlier); by region, " +
-           ", ".join(f"{r} {_signed(c)}" for r, c in regions) + f" from {pmon}.")
+    cap = (f"NAR's Pending Home Sales Index was {v:.1f} in {month_year(t)}{rec_txt}, {_signed(yy)} from a year "
+           f"earlier.")
     # the logo carries the brand, so the source line no longer ends "· Home Economics"
     src = f"Source: NAR; values before {MON3[first_nar.month - 1]} {first_nar.year} via Mortgage News Daily"
     # ---- layout: the owner's grid reference (scripts/90_phsi_chart_grid.py, pending_home_sales_v10.png)
@@ -1697,9 +1706,10 @@ def b_existing_home_sales():
              Panel(_level(px, "1900-01"), "Median price", yprefix="$", ysuffix="k", show_key=False,
                    xmonths=xm)], ROW_BOT),
     ]
-    title = f"Existing home sales {_verb(ch)} {abs(ch):.1f}% in {MONTHS[t.month - 1]}"
-    cap = (f"Existing home sales were {s.iloc[-1]:.2f} million at an annual rate in {month_year(t)} ({_signed(ch)} on "
-           f"the month, {_signed(yy)} on the year); inventory {inv.iloc[-1]:.2f} million, median price "
+    # owner, 2 Dec 2026 (general rule): headline year over year; do not report the month-over-month change
+    title = f"Existing home sales were {_updown(yy)} in {MONTHS[t.month - 1]}"
+    cap = (f"Existing home sales were {s.iloc[-1]:.2f} million at an annual rate in {month_year(t)}, {_signed(yy)} "
+           f"from a year earlier; inventory {inv.iloc[-1]:.2f} million, median price "
            f"${px.iloc[-1] * 1000:,.0f}.")
     src = "Source: NAR. Inventory and median price not seasonally adjusted."
     return rows, None, 0, t, title, cap, src
@@ -1821,7 +1831,7 @@ def b_apartment_list():
         title = f"Apartment List rents were flat over the year to {MONTHS[t.month - 1]}"
     best, worst = items[0], items[-1]
     cap = (f"Apartment List's national median rent was ${rent.iloc[-1]:,.0f} in {month} ({_signed(yv)} from a year "
-           f"earlier, {_signed(cur(pchg(rent), rent))} on the month); the vacancy index was {vac.iloc[-1]:.1f}%. Among the "
+           f"earlier); the vacancy index was {vac.iloc[-1]:.1f}%. Among the "
            f"12 largest metros, {best[0]} was strongest ({_signed(best[1])}) and {worst[0]} weakest ({_signed(worst[1])}).")
     src = "Source: Apartment List; Census population estimates."
     return rows, extra, 0, t, title, cap, src
@@ -2026,8 +2036,7 @@ def b_freddie_mac_hpi():
     title = f"Freddie Mac house prices {_verb(yv)} {abs(yv):.1f}% over the year to {MONTHS[t.month - 1]}"
     if _verb(yv) == "was unchanged":
         title = f"Freddie Mac house prices were flat over the year to {MONTHS[t.month - 1]}"
-    cap = (f"The Freddie Mac House Price Index was {_signed(yv)} from a year earlier in {month} and "
-           f"{_signed(cur(pchg(us), us), 2)} on the month (seasonally adjusted); {int(cnt['down'])} of {int(cnt['n'])} "
+    cap = (f"The Freddie Mac House Price Index was {_signed(yv)} from a year earlier in {month}; {int(cnt['down'])} of {int(cnt['n'])} "
            f"metro areas were below their level a year earlier.")
     src = "Source: Freddie Mac House Price Index; Census population estimates."
     return rows, extra, 0, t, title, cap, src
@@ -2066,9 +2075,10 @@ def b_vehicle_sales():
     ch = cur(pchg(s), s)
     rows = [Row([Panel(_level(s, "2016-01"), "Total vehicle sales", "millions, annual rate", show_key=False)],
                 ROW_ONE)]
-    title = f"Vehicle sales {_verb(ch)} {abs(ch):.1f}% in {MONTHS[t.month - 1]}"
-    cap = (f"Total vehicle sales were a {s.iloc[-1]:.2f} million annual rate in {month_year(t)} ({_signed(ch)} on the "
-           f"month, {_signed(cur(yoy(s), s))} on the year).")
+    # owner, 2 Dec 2026 (general rule): headline year over year; do not report the month-over-month change
+    title = f"Vehicle sales were {_updown(cur(yoy(s), s))} in {MONTHS[t.month - 1]}"
+    cap = (f"Total vehicle sales were a {s.iloc[-1]:.2f} million annual rate in {month_year(t)}, "
+           f"{_signed(cur(yoy(s), s))} from a year earlier.")
     src = "Source: Bureau of Economic Analysis, via FRED. Seasonally adjusted annual rate."
     return rows, None, 0, t, title, cap, src
 
