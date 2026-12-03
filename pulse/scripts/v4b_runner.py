@@ -969,6 +969,7 @@ def add_callbacks_and_context(entries: list[dict], as_of: str, oai, anthropic_cl
     cbs = [c for c in (obj.get("callbacks") or []) if isinstance(c, dict)]
     cbs.sort(key=lambda c: -(matches.get(by_rank.get(c.get("rank"), (-1, None))[0], {}).get("score") or 0))
     seen_entries: set[int] = set()
+    used_pieces: set[str] = set()   # one use per own piece per edition (owner, 3 Dec 2026)
     for c in cbs:
         idx, e = by_rank.get(c.get("rank"), (None, None))
         m = matches.get(idx) if idx is not None else None
@@ -978,6 +979,8 @@ def add_callbacks_and_context(entries: list[dict], as_of: str, oai, anthropic_cl
             why = "no candidate piece for that entry"
         elif idx in seen_entries:
             why = "second callback in one entry"
+        elif m["slug"] in used_pieces:
+            why = f"piece {m['slug']} already used elsewhere in this edition"
         elif len(log["applied_callbacks"]) >= MAX_CALLBACKS:
             why = f"over the edition cap of {MAX_CALLBACKS}"
         elif not re.search(r"\b(?:I|my|My|me)\b", sent):
@@ -1020,6 +1023,7 @@ def add_callbacks_and_context(entries: list[dict], as_of: str, oai, anthropic_cl
         block = (sent + ("\n\n" + img if img else "")) if mode == "new_paragraph" else sent + "\x00" + img
         inserts.setdefault(idx, []).append((after, mode, block))
         seen_entries.add(idx)
+        used_pieces.add(m["slug"])
         log["applied_callbacks"].append({"rank": c.get("rank"), "title": e.get("title"), "piece": m["slug"],
                                          "score": m["score"], "after_paragraph": after, "mode": mode,
                                          "text": sent, "chart": m["chart"], "chart_shown": chart["url"] if chart else None,
@@ -1480,6 +1484,8 @@ def main() -> None:
     p.add_argument("--dump-json", default=None)
     p.add_argument("--no-callbacks", action="store_true",
                    help="skip stage 8b (callbacks to the owner's prior work and context boxes)")
+    p.add_argument("--no-repeat-filter", action="store_true",
+                   help="skip stage 6b (removal of entries that repeat the last 5 editions)")
     # Shadow-test options (owner, 29 Sep 2026: three-edition Opus 5.5 shadow test)
     p.add_argument("--model", default=None,
                    help="writer model for the rewrites and standalone entries (and the v1 "
@@ -1820,6 +1826,27 @@ def main() -> None:
     counts["dedup_drops"] = len(dedup_log)
     mark("dedup", t0)
 
+    # 6b. Cross-edition repeat filter (owner, 3 Dec 2026: population theme three days running, NAHB older-homes
+    # study twice, the same affordability story again). Entries that repeat an entry of the last 5 editions
+    # (pipeline first draft, sent text and the owner's deletions) are removed here and stored on the brief as
+    # _deleted_entries with a _deleted_reason, so the editor lists them for restoring. Never fails the run.
+    t0 = time.time()
+    repeat_removed: list[dict] = []
+    repeat_log: dict = {"skipped": "--no-repeat-filter"}
+    if not args.no_repeat_filter:
+        try:
+            from analysis.repeat_filter import filter_repeats
+            entries, repeat_removed, repeat_log = filter_repeats(entries, end_dt.date().isoformat(), oai)
+        except Exception as ex:  # noqa: BLE001
+            logger.warning(f"repeat filter failed: {ex}")
+            repeat_log = {"error": str(ex)[:300]}
+    counts["repeat_filter_drops"] = len(repeat_removed)
+    print(f"\nrepeat filter: {len(repeat_removed)} removed, {len(repeat_log.get('exceptions') or [])} kept by the "
+          f"new-figures exception; prior editions from {(repeat_log.get('prior') or {}).get('source')}")
+    for r in repeat_removed:
+        print(f"  REPEAT dropped {r.get('title', '')[:70]!r}: {r['_deleted_reason'][:110]}")
+    mark("repeat_filter", t0)
+
     # 7. Rank (v4 formula)
     entries = rank_entries(entries, args.max_entries)
     counts["entries_after_rank_cap"] = len(entries)
@@ -1927,6 +1954,7 @@ def main() -> None:
         "rewrite_log": rewrite_log,
         "skips": skips,
         "dedup_drops": dedup_log,
+        "repeat_filter": repeat_log,
         "coherence_gate_failures": gate_fail,
         "merge_log": merge_log,
         "postprocess": post_stats,
@@ -1936,6 +1964,7 @@ def main() -> None:
     v4b = build_v4_briefing(v1, entries, themes_out, conn, meta, post_stats)
     v4b["_v4b_meta"] = v4b.pop("_v4_meta")
     v4b["_own_posts"] = load_own_posts(conn)   # owner's most-liked X posts, last 5 days
+    v4b["_deleted_entries"] = repeat_removed   # repeats of the last 5 editions; the editor lists them for restoring
 
     print(f"\n=== v4b counts: {json.dumps(counts, indent=2)} ===")
     print(f"=== v4b timings (s): {json.dumps(timings)} ===")

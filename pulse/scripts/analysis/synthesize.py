@@ -3016,7 +3016,8 @@ def generate_daily_briefing(
     historical_items = historical_items[:150]
     logger.info(f"Historical context: {len(historical_items)} items from past 6 days (compressed format)")
 
-    # Pull the theme titles from the last 2 briefings so the model knows
+    # Pull the theme titles from the last 5 briefings (owner, 3 Dec 2026: was 2; the code filter in
+    # analysis/repeat_filter.py is the hard guard, this list keeps the prompt aligned) so the model knows
     # what it already led with. Without this, recurring high-relevance items
     # (e.g. a user's own forwarded Pulse email containing yesterday's lead
     # theme) can cause the same story to be led two days in a row. Caught
@@ -3024,7 +3025,7 @@ def generate_daily_briefing(
     # 5/22 and 5/23 because the 5/22 briefing was forwarded to a friend
     # and the reply thread re-entered the inbox as a high-relevance item.
     recent_briefing_themes = _fetch_recent_briefing_themes(
-        conn, n=2, before_today=recent_themes_before_today)
+        conn, n=5, before_today=recent_themes_before_today)
     if recent_briefing_themes:
         logger.info(
             "Recent briefing themes loaded for anti-repetition guidance: "
@@ -3093,7 +3094,7 @@ These are the conversation_themes from prior daily briefings. Treat this list as
 1. Do NOT re-lead theme #1 with a story that already appeared as theme #1 (or as ANY top-3 theme) in the most recent prior briefing. The lead must be fresh.
 2. A repeat theme is only acceptable when today brings genuinely new news that materially advances the story (e.g., a new court ruling, a new data release, a new statement from a key actor) — and in that case, the theme title must explicitly reflect the new development, and the summary must lead with the new news, not rehash prior coverage.
 3. The user's own writing (Substack posts, forwarded emails, reply threads about a Pulse briefing) is NOT new news. If today's high-relevance items include forwards/replies of yesterday's briefing or comments on a recent Home Economics post, that does NOT justify repeating the theme. Move on to other news.
-4. If a topic appeared in BOTH prior briefings already, deprioritize it heavily today — it has had its run unless there is a major new event.
+4. If a topic appeared in TWO OR MORE of the prior briefings listed here, deprioritize it heavily today — it has had its run unless there is a major new event.
 
 {_format_recent_themes(recent_briefing_themes)}
 {recently_used_papers_block}
