@@ -781,7 +781,7 @@
     const host = $('#deleted'); host.innerHTML = '';
     (state.json._deleted_entries || []).forEach((e, i) => {
       const row = document.createElement('div'); row.className = 'deleted';
-      row.innerHTML = '<span class="t">' + esc(e.title || '(untitled)') + '</span><button class="btn">Restore</button>';
+      row.innerHTML = '<span class="t">' + esc(e.title || '(untitled)') + (e._deleted_reason ? ' <span class="muted" style="font-size:12px">(' + esc(e._deleted_reason) + ')</span>' : '') + '</span><button class="btn">Restore</button>';
       $('button', row).addEventListener('click', () => {
         const [back] = state.json._deleted_entries.splice(i, 1); back.tier = back.tier || 'premium';
         state.json.entries.push(back); touch(); renderEntries();

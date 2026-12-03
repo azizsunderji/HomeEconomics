@@ -298,6 +298,21 @@ def own_recent_usage_api(request: Request, before: str = "", n: int = 10):
     return JSONResponse({"before": before, "editions": usage_from_drafts_db(drafts.NOON_DB, before, max(1, min(n, 30)))})
 
 
+@app.get("/api/recent-entries")
+def recent_entries_api(request: Request, before: str = "", n: int = 5):
+    """Entries of the last n sent editions before a date (pipeline first draft, sent text, owner-deleted entries), for the
+    GitHub Actions repeat filter (analysis/repeat_filter.py). Same auth as /api/own-recent-usage."""
+    import hmac
+    want = _refresh_token()
+    if not ((want and hmac.compare_digest(request.headers.get("x-refresh-token", ""), want)) or _authed(request)):
+        raise HTTPException(status_code=401, detail="not authorised")
+    before = before[:10] or drafts.today_et()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", before):
+        raise HTTPException(status_code=400, detail="before")
+    from analysis.repeat_filter import recent_entries_from_drafts_db
+    return JSONResponse({"before": before, "editions": recent_entries_from_drafts_db(drafts.NOON_DB, before, max(1, min(n, 10)))})
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "send_mode": paths.SEND_MODE, "today": drafts.today_et()}

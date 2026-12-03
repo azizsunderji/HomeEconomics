@@ -69,7 +69,10 @@ def build_draft(brief: dict, date: str) -> dict:
         e.setdefault("tier", "free" if i <= FREE_ENTRY_COUNT else "premium")
     draft = {k: v for k, v in brief.items() if k in KEEP_KEYS}
     draft["entries"] = entries
-    draft["_deleted_entries"] = []
+    # Entries the v4b repeat filter removed (repeats of the last 5 editions) arrive with a _deleted_reason; the editor
+    # lists them under "deleted" so the owner can restore one.
+    draft["_deleted_entries"] = [dict(e, tier=e.get("tier") or "premium")
+                                 for e in (brief.get("_deleted_entries") or []) if isinstance(e, dict)]
     # The masthead date is the send date, not the v1 brief's date field
     # (the stored brief carries the previous day's date).
     draft["_brief_date"] = brief.get("date")

@@ -170,6 +170,17 @@ def find_callbacks(entries: list[dict], openai_client, as_of: str, anthropic_cli
                   "url": p["url"], "title": p["title"], "date": p["date"], "summary": p.get("summary") or "",
                   "chart": {"hosted_url": chart["hosted_url"], "caption": chart.get("caption") or ""}
                   | {k: chart.get(k) for k in CHART_FRESHNESS_FIELDS}}
+    # one edition, one use per piece (owner, 3 Dec 2026: the same NYC fast-track chart and callback ran on two themes).
+    # Keep the piece on the entry it fits best (judge strength, then embedding cosine); the others get no callback.
+    best_for: dict[str, int] = {}
+    for i, m in out.items():
+        cur = best_for.get(m["slug"])
+        if cur is None or (m["strength"], m["score"]) > (out[cur]["strength"], out[cur]["score"]):
+            best_for[m["slug"]] = i
+    for i in [i for i, m in out.items() if best_for[m["slug"]] != i]:
+        m = out.pop(i)
+        log[i]["duplicate_in_edition"] = f"{m['slug']} kept on entry {best_for[m['slug']]}"
+        log[i]["matched"] = False
     return out, log
 
 
