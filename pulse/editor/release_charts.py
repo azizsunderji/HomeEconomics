@@ -1800,41 +1800,21 @@ def _short_metro(name: str) -> str:
 
 
 def b_apartment_list():
-    import pandas as pd
+    # owner, 3 Dec 2026 (the three-panel chart "looks really stupid"; "do it like" the 2 Dec residential construction
+    # chart): one row, the national median rent level shaded on the left, its change from a year earlier as bars on
+    # the right, title on the year-over-year change. Vacancy and the metro strip are dropped.
     rent, vac, f = _al_national()
     t = rent.index[-1]
     y = yoy(rent)
-    m12 = (t - pd.DateOffset(years=1)).strftime("%Y-%m-%d")
-    big = _lake_df(f["rent_estimates"], f"""
-        WITH top AS (SELECT location_fips_code, any_value(location_name) AS name, max(population) AS pop FROM src
-                     WHERE location_type = 'Metro' AND bed_size = 'overall' GROUP BY 1 ORDER BY pop DESC LIMIT 12)
-        SELECT top.name, top.location_fips_code AS code, top.pop, a.value AS now, b.value AS ago FROM top
-        JOIN src a ON a.location_fips_code = top.location_fips_code AND a.location_type = 'Metro'
-             AND a.bed_size = 'overall' AND a.month = DATE '{t.strftime('%Y-%m-%d')}'
-        JOIN src b ON b.location_fips_code = top.location_fips_code AND b.location_type = 'Metro'
-             AND b.bed_size = 'overall' AND b.month = DATE '{m12}'""")
-    vals = [(_short_metro(r["name"]), 100 * (r["now"] / r["ago"] - 1), str(r["code"]).zfill(5))
-            for _, r in big.iterrows()]
-    items = sorted([(n, v) for n, v, _ in vals], key=lambda kv: -kv[1])
-    month = month_year(t)
     yv = cur(y, rent)
-    # owner, 21 Oct 2026 (size rule + bubble strip): the median-rent level line is dropped (its change is the title
-    # and the left panel; the level is in the caption); the twelve-metro bar list became a bubble strip
-    rows = [Row([Panel(_bars(y, "2018-01"), "Rent, change from a year earlier", ysuffix="%", zero=True,
-                       show_key=False),
-                 Panel(_level(vac, "2017-01"), "Vacancy index", ysuffix="%", show_key=False)], STRIP_H),
-            Row([Strip(_strip_items("apartment_list", vals), "12 largest metros", "sized by population",
-                       bench=(f"National {_signed(yv)}", yv))], STRIP_H)]
-    extra = None
-    title = f"Apartment List rents {_verb(yv)} {abs(yv):.1f}% over the year to {MONTHS[t.month - 1]}"
-    if _verb(yv) == "was unchanged":
-        title = f"Apartment List rents were flat over the year to {MONTHS[t.month - 1]}"
-    best, worst = items[0], items[-1]
-    cap = (f"Apartment List's national median rent was ${rent.iloc[-1]:,.0f} in {month} ({_signed(yv)} from a year "
-           f"earlier); the vacancy index was {vac.iloc[-1]:.1f}%. Among the "
-           f"12 largest metros, {best[0]} was strongest ({_signed(best[1])}) and {worst[0]} weakest ({_signed(worst[1])}).")
-    src = "Source: Apartment List; Census population estimates."
-    return rows, extra, 0, t, title, cap, src
+    rows = [Row([Panel(_level(rent, "2018-01"), "National median rent", "per month", yprefix="$", show_key=False),
+                 Panel(_bars(y, "2018-01"), "Change from a year earlier", ysuffix="%", zero=True, show_key=False)],
+                ROW_ONE)]
+    title = f"Apartment List rents were {_updown(yv)} in {MONTHS[t.month - 1]}"
+    cap = (f"Apartment List's national median rent was ${rent.iloc[-1]:,.0f} in {month_year(t)}, "
+           f"{_signed(yv)} from a year earlier.")
+    src = "Source: Apartment List."
+    return rows, None, 0, t, title, cap, src
 
 
 # ── NAHB/Wells Fargo Housing Market Index ───────────────────────────────
