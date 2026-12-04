@@ -1131,13 +1131,20 @@ LOCKED_GAP = 6         # px between a locked theme's title and its "Upgrade to r
 LOCKED_TEASER_WORDS = 32   # owner, 25 Nov 2026: about three lines of the theme, cut mid-sentence
 
 
-def _locked_teaser(summary: str, n_words: int = LOCKED_TEASER_WORDS) -> str:
+def _locked_teaser(summary: str, n_words: int = LOCKED_TEASER_WORDS, end_after: str | None = None) -> str:
     """The opening words of a premium theme as plain text (no images, context boxes, quotes or link targets),
-    cut mid-sentence and ended with an ellipsis (owner, 25 Nov 2026: premium themes were easy to skip over)."""
+    cut mid-sentence and ended with an ellipsis (owner, 25 Nov 2026: premium themes were easy to skip over).
+    `end_after` (the entry's "teaser_end"): cut right after the first occurrence of that text instead, with no
+    ellipsis (owner, 4 Dec 2026: "Set the cutoff after he's mostly wrong")."""
     t = _strip_context(_strip_images(_QUOTE_RE.sub("", str(summary or ""))))
     t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)         # markdown links -> their text
     t = re.sub(r"[*_`]+", "", t)
-    words = " ".join(t.split()).split(" ")
+    t = " ".join(t.split())
+    if end_after:
+        i = t.find(" ".join(str(end_after).split()))
+        if i >= 0:
+            return t[: i + len(" ".join(str(end_after).split()))]
+    words = t.split(" ")
     if len(words) <= n_words:
         return " ".join(words).rstrip(" .,;:") + "…"
     cut = words[:n_words]
@@ -1579,7 +1586,7 @@ def render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, 
                     # just do a '...' mid-sentence with 'Upgrade to read'": about three lines of the theme in body
                     # text, cut mid-sentence, then the link on the same line
                     f'<div style="{body_text} margin:{ENTRY_TITLE_GAP}px 0 0 0;">'
-                    f'{_esc(_locked_teaser(e.get("summary") or ""))}&nbsp; '
+                    f'{_esc(_locked_teaser(e.get("summary") or "", end_after=e.get("teaser_end")))}&nbsp; '
                     f'<span style="white-space:nowrap;">{_link("Upgrade to read →", UPGRADE_URL, weight="600")}</span></div>'
                     f'</td></tr></table>\n'
                 )

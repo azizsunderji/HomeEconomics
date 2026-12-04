@@ -225,7 +225,7 @@ def build_article(briefing: dict, src: str = "linkedin") -> Article:
         num = e.get("rank") if isinstance(e.get("rank"), int) else i
         head = f"<h2>{num}. {_html.escape(_cap_title(e.get('title', '')))}</h2>"
         if id(e) in locked:
-            teaser = _locked_teaser(e.get("summary") or "")
+            teaser = _locked_teaser(e.get("summary") or "", end_after=e.get("teaser_end"))
             # LinkedIn turns "Realtor.com" into a live link on paste; a word joiner after the dot stops that
             teaser = re.sub(r"(?<=[A-Za-z0-9])\.(?=(?:com|org|net|gov|edu|io|us|co)\b)", ".\u2060", teaser)
             parts.append(head + f'<p>{_html.escape(teaser)} <a href="{UPGRADE_URL}">Upgrade to read →</a></p>')
