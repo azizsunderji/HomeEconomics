@@ -135,7 +135,10 @@ async def _set_caption(t, idx: int, text: str) -> None:
     """Click the idx-th image's 'Provide a caption' line, type into the Edit Caption dialog, press its Save."""
     js = """(()=>{const s=[...%s.querySelectorAll('section')][%d]; if(!s) return null; s.scrollIntoView({block:'center'});
         const sp=[...s.parentElement.querySelectorAll('span')].filter(x=>x.children.length==0 && /caption/i.test(x.textContent));
-        const e=sp[sp.length-1]; if(!e) return null; const r=e.getBoundingClientRect(); return [r.x+24,r.y+r.height/2]})()""" % (ED, idx)
+        const e=sp[sp.length-1]; if(!e) return null;
+        // the caption line itself, not the image, goes to mid-screen: a chart taller than the window (4 Dec 2026, the
+        // 1920x2360 transaction-volume chart) left the caption below the fold and the click missed
+        e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect(); return [r.x+24,r.y+r.height/2]})()""" % (ED, idx)
     ok = False
     for attempt in range(3):
         await t.eval(js)
