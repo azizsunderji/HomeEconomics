@@ -380,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
     date = a.date or drafts.today_et()
     if a.publish:
         return _publish_cli(date, a.force)
-    art = build_article(load_briefing(date))
+    art = build_article(load_briefing(date), src="x")
     if a.print_html or not (a.draft_only or a.verify_only):
         print(art.title, f"\n[{art.n_free} free, {art.n_premium} premium, {len(art.images)} images, cover={art.cover_url}]\n")
         print(art.html)
@@ -451,7 +451,7 @@ def _publish_cli(date: str, force: bool) -> int:
         print(f"{date}: Noon edition status is {row['status']!r}, not sent; not publishing to X")
         return 0
     try:
-        art = build_article(load_briefing(date))
+        art = build_article(load_briefing(date), src="x")
         res = asyncio.run(_draft_only(date, art, None, reuse=True))
         if res.get("problems"):
             raise RuntimeError("draft check failed, not publishing: " + "; ".join(res["problems"]))
