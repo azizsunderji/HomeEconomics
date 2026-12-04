@@ -1,5 +1,5 @@
 [Unit]
-Description=Housing at Noon: publish the sent edition to the Home Economics LinkedIn newsletter, then as an X Article (once per day each)
+Description=Housing at Noon: publish the sent edition to the Home Economics LinkedIn newsletter, as a Substack Note, then as an X Article (once per day each)
 
 [Service]
 Type=oneshot
@@ -9,5 +9,7 @@ EnvironmentFile=/home/aziz/.noon_env
 # The steps run one after the other so they never drive the server Chrome at the same time.
 # The leading '-' lets the X step run even if the LinkedIn step fails (each sends its own alert email).
 ExecStart=-/bin/sh -c 'exec /home/aziz/work/pulse-venv/bin/python linkedin_article.py --publish >> /home/aziz/work/noon/logs/linkedin.log 2>&1'
+# Substack Note (owner, 4 Dec 2026). System python3: the AutoPost engine's packages live there. '-' so X still runs.
+ExecStart=-/bin/sh -c 'exec /usr/bin/python3 substack_note.py --publish >> /home/aziz/work/noon/logs/substack_note.log 2>&1'
 ExecStart=/bin/sh -c 'exec /home/aziz/work/pulse-venv/bin/python x_article.py --publish >> /home/aziz/work/noon/logs/x.log 2>&1'
 TimeoutStartSec=2400
