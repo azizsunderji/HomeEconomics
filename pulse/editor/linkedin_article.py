@@ -77,15 +77,32 @@ class Article:
 _LINK_RE = re.compile(r"""\[([^\]\n]*)\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
 _BULLET_RE = re.compile(r"^[-*•]\s+")
 _BARE_URL_RE = re.compile(r"(?<![\"'>=])(https?://[^\s<>)\]]+[^\s<>)\].,;:!?])")
+_FREE_TITLE_RE = re.compile(r"""\s(["'])free\1\s*\)$""", re.IGNORECASE)
+
+# Owner, 3 Dec 2026: "The links you're putting into the articles on X and on LinkedIn for the Housing at Noon are
+# not going to my paywall. They're going to the actual sources, which is wrong." Source links get the same wall as
+# the free email (variants.make_free_variant, with render.py's own-link protection: Home Economics, ProMap and the
+# owner's own posts stay live, as do links flagged "Keep in free edition"). ?src= tells the two platforms apart.
+WALL_BASE = "https://homeeconomics.us/noon/upgrade"
+
+
+def _wall_links(html: str, briefing: dict, src: str) -> str:
+    import render
+    from delivery.variants import make_free_variant
+    protected, keep = render._protect_own_links(html, render._own_post_urls(briefing))
+    out = render._restore_own_links(make_free_variant(protected, wall_url=f"{WALL_BASE}?src={src}"), keep)
+    return out.replace(' data-free="1"', "")
 
 
 def _inline(md: str) -> str:
-    """Inline markdown -> HTML: links (title attr dropped), **bold**, *italic*; everything else escaped."""
+    """Inline markdown -> HTML: links (title attr dropped), **bold**, *italic*; everything else escaped.
+    A link titled "free" (the editor's "Keep in free edition" flag) carries data-free="1" until _wall_links."""
     stash: list[str] = []
 
     def _keep(m: re.Match) -> str:
         label, url = m.group(1), m.group(2)
-        stash.append(f'<a href="{_html.escape(url, quote=True)}">{_html.escape(label)}</a>')
+        free = ' data-free="1"' if _FREE_TITLE_RE.search(m.group(0)) else ""
+        stash.append(f'<a href="{_html.escape(url, quote=True)}"{free}>{_html.escape(label)}</a>')
         return f"\x00{len(stash) - 1}\x00"
 
     t = _LINK_RE.sub(_keep, str(md))
@@ -183,8 +200,9 @@ def _cap_title(t: str) -> str:
     return t[:1].upper() + t[1:]
 
 
-def build_article(briefing: dict) -> Article:
-    """Pure function: the Noon draft JSON -> LinkedIn article (title, body HTML, image list, cover)."""
+def build_article(briefing: dict, src: str = "linkedin") -> Article:
+    """Pure function: the Noon draft JSON -> LinkedIn article (title, body HTML, image list, cover).
+    Every external source link (body text and image hyperlinks) points at the upgrade wall, tagged ?src=`src`."""
     ctx = _Ctx()
     entries = _sorted_entries(briefing)
     shown, withheld = el._split_entries(entries, "free")
@@ -245,7 +263,10 @@ def build_article(briefing: dict) -> Article:
     # cover: the lead theme's first chart (else the first image anywhere)
     lead_imgs = [m.group(2) for m in el._MD_IMAGE_RE.finditer(entries[0].get("summary") or "")] if entries else []
     cover = lead_imgs[0] if lead_imgs else (ctx.images[0]["url"] if ctx.images else "")
-    return Article(title=title, html="".join(parts), images=ctx.images, cover_url=cover,
+    for im in ctx.images:
+        walled = _wall_links(f'<a href="{_html.escape(im["link"], quote=True)}">x</a>', briefing, src)
+        im["link"] = _html.unescape(re.search(r'href="([^"]*)"', walled).group(1))
+    return Article(title=title, html=_wall_links("".join(parts), briefing, src), images=ctx.images, cover_url=cover,
                    n_free=len(shown), n_premium=len(withheld))
 
 

@@ -372,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     import drafts
     date = a.date or drafts.today_et()
-    art = build_article(load_briefing(date))
+    art = build_article(load_briefing(date), src="x")
     if a.print_html or not (a.draft_only or a.verify_only):
         print(art.title, f"\n[{art.n_free} free, {art.n_premium} premium, {len(art.images)} images, cover={art.cover_url}]\n")
         print(art.html)
