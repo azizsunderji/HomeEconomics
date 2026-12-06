@@ -56,6 +56,7 @@ TREASURY_PAGE = ("https://home.treasury.gov/resource-center/data-chart-center/in
 CACHE_DIR = Path(os.environ.get("PULSE_MARKET_RATES_DIR",
                                 str(Path.home() / "work" / "noon" / "market_rates")))
 CACHE_MAX_AGE_MINUTES = 180   # one pipeline run (synthesis + v4b) fits well inside this
+PMMS_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=MORTGAGE30US&cosd={start}"
 TGNOTIFY = Path.home() / ".local" / "bin" / "tgnotify"
 
 _MEMO: dict = {}
@@ -156,6 +157,25 @@ def parse_cnbc(text: str) -> dict:
     return out
 
 
+def fetch_pmms() -> dict:
+    """Freddie Mac Primary Mortgage Market Survey, 30-year fixed, weekly (FRED copy MORTGAGE30US, no key needed).
+    'recent' holds the last eight weekly values, so a sentence that recalls last week's reading is not flagged."""
+    start = (datetime.now(ET) - timedelta(days=75)).strftime("%Y-%m-%d")
+    rows = []
+    r = requests.get(PMMS_URL.format(start=start), headers={"User-Agent": "curl/8.5.0"}, timeout=45)  # FRED stalls browser UAs
+    r.raise_for_status()
+    for line in r.text.splitlines()[1:]:
+        d, _, v = line.partition(",")
+        if v.strip() not in ("", "."):
+            rows.append((d.strip(), float(v)))
+    if not rows:
+        raise ValueError("no PMMS observations")
+    d, v = rows[-1]
+    return {"value": v, "source": "Freddie Mac PMMS", "series": "30-year fixed, weekly", "as_of": d,
+            "as_of_label": datetime.strptime(d, "%Y-%m-%d").strftime("%a %b %-d, %Y"),
+            "url": "https://www.freddiemac.com/pmms", "recent": [x[1] for x in rows[-8:]]}
+
+
 def fetch_cnbc_10y() -> dict:
     d = parse_cnbc(_get(CNBC_URL))
     d.update({"source": "CNBC", "url": "https://www.cnbc.com/quotes/US10Y", "series": "10-year Treasury yield, live"})
@@ -254,6 +274,12 @@ def fetch_live_rates(use_cache: bool = True,
             logger.warning(f"Treasury 10-year fetch failed: {e2}")
             out["errors"].append(f"treasury_10y (US Treasury): {str(e2)[:200]}")
 
+    try:
+        out["mortgage_30y_pmms"] = fetch_pmms()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Freddie Mac PMMS fetch failed: {e}")
+        out["errors"].append(f"mortgage_30y_pmms (Freddie Mac via FRED): {str(e)[:200]}")
+
     _MEMO[date_et] = out
     if use_cache:
         try:
@@ -348,6 +374,23 @@ AFTER_PENALTY = 20
 PLAUSIBLE_BAND = 3.0   # a figure further than this from the live value is some other number
 
 
+# Which published series a figure belongs to (nearest label before the figure wins). Added 6 Dec 2026: a
+# Freddie Mac weekly rate (7.11%) was being compared with the 10-year yield or the Mortgage News Daily index.
+_SERIES_RE = re.compile(
+    r"(?P<pmms>Freddie Mac|\bPMMS\b|Primary Mortgage Market Survey)"
+    r"|(?P<mnd>Mortgage News Daily|\bMND\b)"
+    r"|(?P<skip>\bMBA\b|Mortgage Bankers|\bNAR\b|National Association of Realtors|Fannie Mae|Wells Fargo|"
+    r"HousingWire|Bankrate|Optimal Blue|Mortgage Rates Center|Mortgage Daily|Realtor\.com's weekly)",
+    re.IGNORECASE)
+
+
+def _series_before(before: str) -> Optional[str]:
+    last = None
+    for m in _SERIES_RE.finditer(before):
+        last = m.lastgroup
+    return last
+
+
 def _classify(sentence: str, start: int, end: int, context: str = "") -> Optional[str]:
     best: Optional[tuple[int, str]] = None
     for m in _KW_RE.finditer(sentence):
@@ -376,6 +419,30 @@ def check_text(text: str, rates: dict, tolerance: float = 0.05) -> list[dict]:
     plain = _LINK_RE.sub(r"\1", text or "")
     for sent in _SENT_SPLIT_RE.split(plain):
         for fm in _FIG_RE.finditer(sent):
+            series = _series_before(sent[:fm.start()])
+            if series is None:    # "7.35% in MBA's survey", "7.28% in Freddie Mac's weekly reading"
+                m_after = _SERIES_RE.match(sent[fm.end():fm.end() + 40].lstrip(" ,"), 0) or \
+                    _SERIES_RE.search(sent[fm.end():fm.end() + 25])
+                series = m_after.lastgroup if m_after and m_after.lastgroup != "mnd" else None
+            if series == "skip":
+                continue          # another publisher's survey or a forecast: no like-for-like live number here
+            if series == "pmms":
+                pm = rates.get("mortgage_30y_pmms") or {}
+                fig = float(fm.group(1))
+                if not pm or pm.get("value") is None or fig - 0 > 20:
+                    continue
+                if any(abs(fig - v) < 0.015 for v in (pm.get("recent") or [pm["value"]])):
+                    continue
+                if abs(fig - pm["value"]) > PLAUSIBLE_BAND:
+                    continue
+                before, after = sent[:fm.start()], sent[fm.end():fm.end() + 40]
+                if (_ATTRIB_RE.search(before[-80:]) or _PAST_BEFORE_RE.search(before[-40:])
+                        or _PAST_AFTER_RE.search(after)):
+                    continue
+                hits.append({"kind": "mortgage_30y_pmms", "figure": fig, "live": pm["value"],
+                             "diff": round(fig - pm["value"], 3), "live_source": pm.get("source"),
+                             "live_as_of": pm.get("as_of_label"), "sentence": sent.strip()[:400]})
+                continue
             kind = _classify(sent, fm.start(), fm.end(), plain)
             live = (rates.get(kind) or {}) if kind else {}
             if not live or live.get("value") is None:
@@ -419,7 +486,8 @@ def check_rate_mentions(entries: list[dict], rates: dict, tolerance: float = 0.0
 
 
 def format_warnings(warnings: list[dict], header: str) -> str:
-    names = {"mortgage_30y": "30-yr mortgage", "treasury_10y": "10-yr Treasury"}
+    names = {"mortgage_30y": "30-yr mortgage", "treasury_10y": "10-yr Treasury",
+             "mortgage_30y_pmms": "Freddie Mac 30-yr"}
     lines = [header]
     for w in warnings:
         where = f"#{w['entry_rank']} " if w.get("entry_rank") else ""
