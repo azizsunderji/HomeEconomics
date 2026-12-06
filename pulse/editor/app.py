@@ -60,6 +60,7 @@ import render
 import sender
 import drafts
 import sources
+import sendflow
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logger = logging.getLogger("noon.app")
@@ -75,7 +76,7 @@ IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/images", StaticFiles(directory=str(IMAGES_DIR)), name="images")
 IMAGE_MAX_BYTES = 8 * 1024 * 1024
 
-SEND_STATE_LABEL = {"draft": "Sends at noon ET", "held": "Held — will not send", "sent": "Sent"}
+# The timer fires at 11:59 ET, not noon; labels come from sendflow.status_label (16 Nov 2026).
 
 
 # ── auth helpers ────────────────────────────────────────────────────────
@@ -324,7 +325,7 @@ def _payload(row: dict) -> dict:
     shown, total = render.free_count(row["json"])
     return {
         "date": row["date"], "version": row["version"], "status": row["status"],
-        "status_label": SEND_STATE_LABEL.get(row["status"], row["status"]),
+        "status_label": sendflow.status_label(row),
         "date_label": render.date_label(row["date"]),
         "sent_at": row.get("sent_at"), "send_log": row.get("send_log"),
         "updated_at": row["updated_at"], "source_id": row.get("source_id"),
@@ -374,7 +375,29 @@ def set_status(request: Request, date: str, body: dict[str, Any] = Body(...)):
         raise HTTPException(status_code=404, detail="no such draft")
     if row["status"] == "sent":
         raise HTTPException(status_code=400, detail="already sent")
-    return _payload(drafts.set_status(date, status))
+    was = row["status"]
+    payload = _payload(drafts.set_status(date, status))
+    if status == "draft" and was == "held" and date == drafts.today_et():
+        ph = sendflow.phase(date)
+        if ph == "after_send":
+            # Released after the 11:59 timer already looked: send now through the same claim the timer uses.
+            # Claim inside the request (atomic, same claim as the timer), send in a thread.
+            if drafts.claim_send(date, "release"):
+                threading.Thread(target=_send_after_release, args=(date,), daemon=True).start()
+                payload = _payload(drafts.get(date))
+                payload["notice"] = ("Released after the send time — sending now. "
+                                     "The status changes to Sent when it finishes.")
+            else:
+                payload["notice"] = "A send for this edition is already in progress or done."
+        elif ph == "after_cutoff":
+            payload["notice"] = (f"Released after the {sendflow.CUTOFF_LABEL} cutoff, so it will not send "
+                                 "automatically. Use Send now to send it.")
+    return payload
+
+
+def _send_after_release(date: str) -> None:
+    outcome, text = sendflow.send_edition(date, "release", claimed=True)
+    logger.info(f"{date}: release-after-send-time: {outcome}: {text}")
 
 
 @app.post("/api/draft/{date}/send-test")

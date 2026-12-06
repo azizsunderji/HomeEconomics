@@ -3,6 +3,8 @@ Description=Housing at Noon send at 11:59 US Eastern, Monday to Friday (lands at
 
 [Timer]
 OnCalendar=Mon..Fri *-*-* 11:59:00 America/New_York
+# Late re-checks 12:01-12:10 ET (cli.py send treats these as silent catch-up runs; claim_send prevents duplicates)
+OnCalendar=Mon..Fri *-*-* 12:01,02,03,04,05,06,07,08,09,10:00 America/New_York
 Persistent=true
 
 [Install]

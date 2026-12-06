@@ -26,6 +26,7 @@ import ingest
 import render
 import sender
 import drafts
+import sendflow
 
 paths.LOG_DIR.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(
@@ -63,8 +64,13 @@ def cmd_send(args) -> int:
     if is_weekend(date) and not args.force:
         logger.info(f"{date} is a weekend: Housing at Noon is Monday to Friday; not sending")
         return 0
+    # Late runs (12:01-12:10 ET, 16 Nov 2026) only catch an edition released or ingested after the 11:59 run;
+    # they stay silent when there is nothing to do and never retry a send that already failed.
+    late = (date == drafts.today_et() and sendflow.now_et().time() >= sendflow.time(12, 0)) or args.late
     row = drafts.get(date) or ingest.ingest(date)
     if row is None:
+        if late:
+            return 0
         logger.error(f"{date}: no draft and no stored brief — nothing sent")
         sender.send_alert(f"Nothing sent for {date}",
                           "No draft existed and no v4b brief for today had synced to the droplet "
@@ -75,6 +81,11 @@ def cmd_send(args) -> int:
         return 0
     if row["status"] == "held" and not args.force:
         logger.info(f"{date}: held by the owner — not sending")
+        if not late:
+            sendflow.notify_hold_skipped(date)
+        return 0
+    if late and (row.get("send_log") or "").startswith("send failed"):
+        logger.info(f"{date}: the earlier send failed; late runs do not retry it")
         return 0
     if not drafts.claim_send(date, "timer"):     # the owner's Send now may be mid-flight (22 Oct 2026)
         logger.info(f"{date}: already sent or a manual send is in progress — not sending")
@@ -101,6 +112,16 @@ def _pdf_after_send(draft: dict) -> None:
     except Exception as e:  # noqa: BLE001
         logger.error(f"pdf generation failed: {e}")
         sender.send_alert("PDF generation failed", str(e))
+
+
+def cmd_resend_missed(args) -> int:
+    """Manual only: send the edition to the addresses recorded after a failed batch (failed_<date>.json)."""
+    row = drafts.get(args.date)
+    if row is None:
+        logger.error(f"{args.date}: no draft")
+        return 1
+    print(sender.resend_missed(args.date, row["json"], dry_run=args.dry_run, skip_delivered=not args.include_delivered))
+    return 0
 
 
 def cmd_pdf(args) -> int:
@@ -143,7 +164,10 @@ def main() -> int:
     a.add_argument("--no-notify", action="store_true"); a.add_argument("--force", action="store_true")
     a.set_defaults(fn=cmd_ingest)
     a = sub.add_parser("send"); a.add_argument("--date"); a.add_argument("--force", action="store_true")
+    a.add_argument("--late", action="store_true", help="act as a 12:01-12:10 re-check run (silent when idle)")
     a.set_defaults(fn=cmd_send)
+    a = sub.add_parser("resend_missed"); a.add_argument("date"); a.add_argument("--dry-run", action="store_true")
+    a.add_argument("--include-delivered", action="store_true"); a.set_defaults(fn=cmd_resend_missed)
     a = sub.add_parser("render"); a.add_argument("--date"); a.add_argument("--tier", default="free")
     a.add_argument("--out", default="/tmp/noon_preview.html"); a.set_defaults(fn=cmd_render)
     a = sub.add_parser("pdf"); a.add_argument("--date"); a.add_argument("--tier", default="premium")
