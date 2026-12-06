@@ -15,6 +15,7 @@ import httpx
 
 import paths
 import render
+import suppress
 from delivery.subscribers import get_subscribers, make_unsubscribe_url
 
 logger = logging.getLogger("noon.sender")
@@ -187,7 +188,10 @@ def _telegram(text: str) -> None:
 def _send_subscribers(draft: dict) -> tuple[bool, str]:
     api_key = _api_key()
     date = draft["date"]
-    emails, n_premium, n_free = _build_messages(draft, get_subscribers())
+    subs, suppressed = suppress.filter_subscribers(get_subscribers())
+    if suppressed:
+        logger.warning(f"{len(suppressed)} addresses skipped: 3+ bounces in 30 days (see suppress.py)")
+    emails, n_premium, n_free = _build_messages(draft, subs)
     deadline = time.monotonic() + SEND_BUDGET_SECONDS
     chunks = [emails[i:i + RESEND_BATCH_LIMIT] for i in range(0, len(emails), RESEND_BATCH_LIMIT)]
     sent = 0
@@ -217,6 +221,8 @@ def _send_subscribers(draft: dict) -> tuple[bool, str]:
         sent += len(again)
         failed = failed_now
     line = f"subscriber send: {sent}/{len(emails)} ({n_premium} premium, {n_free} free)"
+    if suppressed:
+        line += f"; {len(suppressed)} suppressed for repeat bounces"
     if failed:
         path = _record_failed(date, failed)
         line += f"; {len(failed)} NOT SENT, addresses in {path} (run: cli.py resend_missed {date})"
