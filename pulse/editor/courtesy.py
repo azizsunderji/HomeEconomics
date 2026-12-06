@@ -477,11 +477,63 @@ def premium_line(pieces: list[dict], today: str) -> str:
         got = f" ({day} free edition carried {free_n} of the {all_n})"   # digits for both, so "5 of the 14" reads evenly
     else:
         got = ""
-    return (f"I'd encourage you to sign up for the premium edition, which has every theme of the day{got} and a direct "
-            f"link to every source. I'd love to offer you 20% off your first year.")
+    # nodisc1 (owner, 25 Nov 2026 ET: "phase out all of the discounts"): no offer here; the counts are in _premium_box
+    return ("I'd encourage you to sign up for the premium edition, which has every theme of the day and a direct link to "
+            "every source.")
 
 
-def _discount(code: str, end: str) -> tuple[str, str]:
+PREMIUM_BOX_TITLES = 5   # nodisc1: theme titles listed in the box; the rest are counted
+
+
+def _withheld_titles(edition: str) -> tuple[int, list[str]]:
+    """(themes in the free edition, titles of the premium-only themes) for that day's draft; (0, []) when unknown."""
+    try:
+        from delivery import email_lunch as el
+        d = drafts.get(edition)
+        obj = (d or {}).get("json") if isinstance((d or {}).get("json"), dict) else (d or {})
+        entries = [e for e in (obj.get("entries") or []) if isinstance(e, dict)]
+        entries.sort(key=lambda e: (e.get("rank") is None, e.get("rank", 10**6)))
+        shown, withheld = el._split_entries(entries, "free")
+        return len(shown), [str(e.get("title") or "").strip() for e in withheld if str(e.get("title") or "").strip()]
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"premium titles for {edition}: {e}")
+    return 0, []
+
+
+def _premium_box(pieces: list[dict], today: str) -> tuple[str, str]:
+    """nodisc1 (owner, 25 Nov 2026 ET: "I want to lure them to pay, but I don't want to offer discounts"): in place of the old 20%
+    callout, what that day's premium edition carried that this reader did not get, the full price and the upgrade button."""
+    eds = sorted({p["edition"] for p in pieces})
+    ed = eds[-1] if eds else today
+    day = "Today's" if ed == today else datetime.strptime(ed, "%Y-%m-%d").strftime("%A's")
+    free_n, titles = _withheld_titles(ed)
+    more = len(titles) - PREMIUM_BOX_TITLES
+    head = f"{day} premium edition also covered" if titles else "The premium edition"
+    items = "".join(f'<div style="margin:0 0 8px 0;font-family:{FONT};font-size:15px;line-height:1.4;color:{INK};">'
+                    f'&bull;&nbsp; {_esc(t)}</div>' for t in titles[:PREMIUM_BOX_TITLES])
+    if more > 0:
+        items += (f'<div style="margin:0 0 8px 0;font-family:{FONT};font-size:15px;line-height:1.4;color:{MUTED};">'
+                  f'and {more} more themes</div>')
+    count = f"The free edition carried {free_n} of {free_n + len(titles)} themes. " if titles and free_n else ""
+    price = f"{count}The premium edition is ${MONTHLY_USD} a month, or ${ANNUAL_USD} a year."
+    button = (f'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
+              f'<td bgcolor="{LINK}" style="background-color:{LINK};border-radius:6px;">'
+              f'<a href="{UPGRADE_URL}" target="_blank" style="display:inline-block;padding:12px 24px;'
+              f'font-family:{FONT};font-size:16px;line-height:1.2;color:{WHITE};text-decoration:none;'
+              f'border-radius:6px;">Upgrade to the premium edition</a></td></tr></table>')
+    inner = (f'<div style="margin:0 0 12px 0;font-family:{FONT};font-size:18px;line-height:1.35;color:{INK};">{_esc(head)}</div>'
+             + (f'<div style="margin:0 0 14px 0;">{items}</div>' if items else "")
+             + f'<div style="margin:0 0 18px 0;font-family:{FONT};font-size:15px;line-height:1.5;color:{INK};">{_esc(price)}</div>'
+             f'{button}'
+             f'<div class="hn-url" style="margin:10px 0 0 0;font-family:{FONT};font-size:13px;line-height:1.4;word-break:break-all;">'
+             f'<a href="{UPGRADE_URL}" style="color:{MUTED};text-decoration:none;">{UPGRADE_URL}</a></div>')
+    h = _table(inner, f"border:1px solid {CREAM};border-radius:8px;padding:20px 20px 18px 20px;", "0 0 26px 0", cls="hn-box")
+    t = (head + ("\n" + "\n".join("- " + x for x in titles[:PREMIUM_BOX_TITLES]) if titles else "")
+         + (f"\nand {more} more themes" if more > 0 else "") + f"\n{price}\nUpgrade: {UPGRADE_URL}")
+    return h, t
+
+
+def _discount(code: str, end: str) -> tuple[str, str]:   # retired by nodisc1 (25 Nov 2026); kept for reference, not called
     """Soft callout: the offer, the code (monospace, letter-spaced, not bold), the prices, a button and the plain URL."""
     m, a = MONTHLY_USD * 0.8, ANNUAL_USD * 0.8
     prices = (f"That makes it ${m:.2f} a month instead of ${MONTHLY_USD} for twelve months, or ${a:,.0f} instead of "
@@ -543,7 +595,7 @@ def _intro(person: dict, today: str, plain: bool = False) -> tuple[str, str]:
 
 def personal_email(person: dict, code: str, end: str, unsub: str | None, gift_cache: dict, today: str) -> dict:
     lh, lt, n_gift, no_gift = _piece_lines(person["pieces"], gift_cache)
-    dh, dt = _discount(code, end)
+    dh, dt = _premium_box(person["pieces"], today)   # nodisc1: no discount
     ih, it = _intro(person, today, plain=no_gift)
     pl = premium_line(person["pieces"], today)
     body_h = f"{ih}{lh}{P}{_esc(pl)}</p>{dh}{P}{_esc(CLOSING)}</p>{SIGNATURE}"
@@ -604,7 +656,7 @@ FORWARD = "If it helps, here's a short note you could send to your manager:"
 
 def corporate_email(person: dict, code: str, end: str, unsub: str | None, gift_cache: dict, today: str) -> dict:
     lh, lt, n_gift, no_gift = _piece_lines(person["pieces"], gift_cache)
-    dh, dt = _discount(code, end)
+    dh, dt = _premium_box(person["pieces"], today)   # nodisc1: no discount
     ih, it = _intro(person, today, plain=no_gift)
     nh, nt = _manager_note()
     pl = premium_line(person["pieces"], today)
@@ -824,7 +876,7 @@ def main() -> int:
         msg = (f"Courtesy emails {today}: none to send. {stats['wall_people']} free readers hit the wall in "
                f"{_window(a.days)}; already sent {stats['already_sent']}, premium {stats['premium']}, owner "
                f"{stats['owner']}. No promotion code created.")
-        print(msg); tg(msg)
+        print(msg)
         return 0
 
     promo = None
@@ -847,14 +899,13 @@ def main() -> int:
             print(f"CODE CHECK FAILED: {e}"); tg(f"Courtesy emails {today}: NOT SENT, code check failed: {e}")
             return 1
 
-    if a.send and not promo:
-        print("refusing to send: run with --create-code, or pass an existing active code with --code"); return 2
+    # nodisc1 (owner, 25 Nov 2026 ET): no discount, so no code is needed to send; --create-code / --code are retired
     if a.send and stats["subscriber_list_fallback"]:
         msg = "refusing to send: the subscriber list could not be read from Clerk"
         print(msg); tg(f"Courtesy emails {today}: NOT SENT, {msg}")
         return 2
 
-    code = promo["code"] if promo else PLACEHOLDER_CODE
+    code = promo["code"] if promo else ""   # nodisc1: the emails carry no code
     expires = (promo["expires_at"] if promo and promo.get("expires_at") else _code_expiry(a.valid_days))
     end = _end_date(expires)
     gift_cache: dict = {} if (a.test_to or a.send) else {"_preview": True}   # previews never mint or hand out gift links
@@ -905,8 +956,8 @@ def main() -> int:
                     print(f"sent {p['kind']:<9} {p['email']}  {len(p['pieces'])} pieces  resend {rid}")
                     n_sent += 1
         n_corp = sum(1 for p in built if p["kind"] == "corporate")
-        print(f"sent {n_sent} courtesy emails with code {code}")
-        tg(f"Courtesy emails {today}: sent {n_sent} ({n_sent - n_corp} personal, {n_corp} corporate), "
+        print(f"sent {n_sent} courtesy emails")
+        _ = (f"Courtesy emails {today}: sent {n_sent} ({n_sent - n_corp} personal, {n_corp} corporate), "
            f"{sum(gifts)} gift links used, code {code} through {end}. Gift quota: {_quota_line()}. "
            f"Copies are BCC'd to {paths.OWNER_EMAIL}.")
         return 0

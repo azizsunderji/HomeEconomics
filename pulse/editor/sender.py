@@ -3,9 +3,13 @@ subscribers). Subscriber mode is a copy of v4b_runner.send_lunch_to_subscribers
 so the two stay behaviourally identical."""
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import os
 import time
+from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
 
@@ -17,26 +21,34 @@ logger = logging.getLogger("noon.sender")
 RESEND_BATCH_LIMIT = 100
 
 
-def _post_resend(api_key: str, url: str, payload) -> bool:
+# 16 Nov 2026: uploads to Resend ran at 40-90 KB/s, so a ~4 MB batch could not finish inside the old 30 s limit and
+# the batch was dropped. Batches get a long write/read timeout; single emails keep 30 s.
+BATCH_TIMEOUT = httpx.Timeout(180.0, connect=10.0)
+BATCH_ATTEMPTS = 2
+SEND_BUDGET_SECONDS = 40 * 60          # after this, remaining chunks are recorded as missed instead of retried
+RECOVERY_DIR = Path.home() / "work" / "noon" / "recovery"
+
+
+def _post_resend(api_key: str, url: str, payload, timeout=30, attempts: int = 3, extra_headers: dict | None = None) -> bool:
     last_error = None
-    for attempt in range(3):
+    for attempt in range(attempts):
         try:
             resp = httpx.post(
                 url,
                 headers={"Authorization": f"Bearer {api_key}",
-                         "Content-Type": "application/json"},
-                json=payload, timeout=30,
+                         "Content-Type": "application/json", **(extra_headers or {})},
+                json=payload, timeout=timeout,
             )
             if resp.status_code in (200, 201):
                 return True
-            logger.warning(f"Resend {resp.status_code} on attempt {attempt + 1}/3: {resp.text[:300]}")
+            logger.warning(f"Resend {resp.status_code} on attempt {attempt + 1}/{attempts}: {resp.text[:300]}")
             last_error = f"HTTP {resp.status_code}: {resp.text[:200]}"
             if resp.status_code in (401, 403):
                 break
         except Exception as e:  # noqa: BLE001
             last_error = f"{type(e).__name__}: {e}"
-            logger.warning(f"Resend request failed on attempt {attempt + 1}/3: {last_error}")
-        if attempt < 2:
+            logger.warning(f"Resend request failed on attempt {attempt + 1}/{attempts}: {last_error}")
+        if attempt < attempts - 1:
             time.sleep(5 * (attempt + 1))
     logger.error(f"Resend failed after retries: {last_error}")
     return False
@@ -93,9 +105,7 @@ def send_final(draft: dict) -> tuple[bool, str]:
     return ok, line
 
 
-def _send_subscribers(draft: dict) -> tuple[bool, str]:
-    api_key = _api_key()
-    subscribers = get_subscribers()
+def _build_messages(draft: dict, subscribers: list[dict]) -> tuple[list[dict], int, int]:
     premium_html, free_html, _top = render.render_variants(draft)
     subject = render.subject(draft["date"])
     emails: list[dict] = []
@@ -118,16 +128,128 @@ def _send_subscribers(draft: dict) -> tuple[bool, str]:
         else:
             n_free += 1
         emails.append(msg)
+    return emails, n_premium, n_free
+
+
+def _idem_key(date: str, chunk: list[dict]) -> str:
+    """Resend de-duplicates a batch posted twice with the same Idempotency-Key, so a retry after a read timeout
+    cannot double-deliver that exact batch."""
+    h = hashlib.sha1((date + "|" + ",".join(sorted(m["to"][0].lower() for m in chunk))).encode()).hexdigest()
+    return f"noon-{date}-{h[:24]}"
+
+
+def _send_chunk(api_key: str, date: str, chunk: list[dict], deadline: float) -> tuple[list[dict], list[dict]]:
+    """Post one batch; if it fails, split it in half and try each half. Returns (sent, failed)."""
+    if time.monotonic() < deadline and _post_resend(
+            api_key, "https://api.resend.com/emails/batch", chunk, timeout=BATCH_TIMEOUT,
+            attempts=BATCH_ATTEMPTS, extra_headers={"Idempotency-Key": _idem_key(date, chunk)}):
+        return chunk, []
+    if len(chunk) > 1 and time.monotonic() < deadline:
+        logger.warning(f"batch of {len(chunk)} failed; splitting in half")
+        mid = len(chunk) // 2
+        s1, f1 = _send_chunk(api_key, date, chunk[:mid], deadline)
+        s2, f2 = _send_chunk(api_key, date, chunk[mid:], deadline)
+        return s1 + s2, f1 + f2
+    return [], chunk
+
+
+def _failed_path(date: str) -> Path:
+    return RECOVERY_DIR / f"failed_{date}.json"
+
+
+def _record_failed(date: str, failed: list[dict]) -> Path:
+    RECOVERY_DIR.mkdir(parents=True, exist_ok=True)
+    path = _failed_path(date)
+    emails = sorted({m["to"][0] for m in failed}, key=str.lower)
+    path.write_text(json.dumps({"date": date, "recorded_at": datetime.now(timezone.utc).isoformat(),
+                                "count": len(emails), "emails": emails}, indent=1))
+    return path
+
+
+def _send_subscribers(draft: dict) -> tuple[bool, str]:
+    api_key = _api_key()
+    date = draft["date"]
+    emails, n_premium, n_free = _build_messages(draft, get_subscribers())
+    deadline = time.monotonic() + SEND_BUDGET_SECONDS
     chunks = [emails[i:i + RESEND_BATCH_LIMIT] for i in range(0, len(emails), RESEND_BATCH_LIMIT)]
     sent = 0
+    failed: list[dict] = []
     for chunk in chunks:
-        if _post_resend(api_key, "https://api.resend.com/emails/batch", chunk):
-            sent += len(chunk)
-        else:
-            logger.error(f"batch of {len(chunk)} failed")
+        ok_part, bad_part = _send_chunk(api_key, date, chunk, deadline)
+        sent += len(ok_part)
+        failed += bad_part
+        if bad_part:
+            logger.error(f"{len(bad_part)} of a batch of {len(chunk)} not sent in the main pass")
+    if failed:        # one more pass over everything that failed, in small batches, with a fresh time budget
+        logger.warning(f"final retry pass over {len(failed)} recipients")
+        retry_deadline = time.monotonic() + SEND_BUDGET_SECONDS // 2
+        again, failed_now = [], []
+        for i in range(0, len(failed), 25):
+            ok_part, bad_part = _send_chunk(api_key, date, failed[i:i + 25], retry_deadline)
+            again += ok_part
+            failed_now += bad_part
+        sent += len(again)
+        failed = failed_now
     line = f"subscriber send: {sent}/{len(emails)} ({n_premium} premium, {n_free} free)"
+    if failed:
+        path = _record_failed(date, failed)
+        line += f"; {len(failed)} NOT SENT, addresses in {path} (run: cli.py resend_missed {date})"
+        send_alert(f"{len(failed)} recipients missed the {date} edition",
+                   f"{line}\nAfter checking nobody in the file received it, run on the server:\n"
+                   f"cd /home/aziz/work/HomeEconomics/pulse/editor && /home/aziz/work/pulse-venv/bin/python cli.py resend_missed {date}")
     logger.info(line)
     return sent > 0, line
+
+
+def _delivered_emails(date: str) -> set[str]:
+    """Addresses with an email.delivered webhook event for this edition (clicks.db, read-only)."""
+    import sqlite3
+    db = Path.home() / "work" / "noon" / "clicks.db"
+    try:
+        c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        rows = c.execute("SELECT DISTINCT lower(email) FROM events WHERE type='email.delivered' AND edition=?", (date,)).fetchall()
+        c.close()
+        return {r[0] for r in rows if r[0]}
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"could not read delivered events: {e}")
+        return set()
+
+
+def resend_missed(date: str, draft: dict, dry_run: bool = False, skip_delivered: bool = True) -> str:
+    """Send the edition only to the addresses recorded in failed_<date>.json. Manual only (never called by a timer).
+    The file is renamed to .sending first (atomic), so two runs cannot both send; addresses that still fail are
+    written back to failed_<date>.json. Addresses already delivered according to webhook events are skipped."""
+    path = _failed_path(date)
+    if not path.exists():
+        return f"no {path.name}: nothing to resend"
+    want = {e.lower() for e in json.loads(path.read_text())["emails"]}
+    if skip_delivered:
+        done = want & _delivered_emails(date)
+        want -= done
+    else:
+        done = set()
+    subs = [s for s in get_subscribers() if s.get("email", "").lower() in want]
+    gone = want - {s["email"].lower() for s in subs}
+    emails, _, _ = _build_messages(draft, subs)
+    summary = f"{len(emails)} to send, {len(done)} skipped (already delivered), {len(gone)} no longer subscribed"
+    if dry_run or not emails:
+        return f"dry run: {summary}" if dry_run else summary
+    claim = path.with_suffix(".sending")
+    try:
+        os.rename(path, claim)
+    except FileNotFoundError:
+        return "another resend_missed run has claimed the file; nothing sent"
+    api_key = _api_key()
+    deadline = time.monotonic() + SEND_BUDGET_SECONDS
+    sent_n, failed = 0, []
+    for i in range(0, len(emails), 25):
+        ok_part, bad_part = _send_chunk(api_key, date, emails[i:i + 25], deadline)
+        sent_n += len(ok_part)
+        failed += bad_part
+    if failed:
+        _record_failed(date, failed)
+    claim.rename(path.with_name(f"missed_resent_{date}_{int(time.time())}.json"))
+    return f"{summary}; resent {sent_n}, still failing {len(failed)}" + (f" (kept in {path.name})" if failed else "")
 
 
 def send_notification(date: str, magic_url: str, shown: int, total: int) -> bool:
