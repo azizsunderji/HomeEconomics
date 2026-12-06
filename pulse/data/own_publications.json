@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-29T09:02:10+00:00",
+ "generated_at": "2026-12-04T11:57:53+00:00",
  "note": "Owner's own publications for callbacks (pulse/editor/own_publications.py). Charts are hosted on noon.homeeconomics.us.",
  "posts": [
   {
@@ -1760,9 +1760,9 @@
       "BLS/FRED (WASH911NA, PAYEMS)"
      ],
      "description": "Monthly gap between D.C. and national rent growth versus gap in job growth, 2016 to late 2025, showing D.C. rents lagging when jobs were weak.",
-     "current_url": null,
-     "refreshed_at": null,
-     "refresh_status": null,
+     "current_url": "https://noon.homeeconomics.us/images/own/does-supply-explain-dcs-low-rent/1_20261130.png",
+     "refreshed_at": "2026-11-30T15:44:31+00:00",
+     "refresh_status": "refreshed",
      "replica_status": "approved"
     }
    ]
@@ -2227,7 +2227,7 @@
      "description": "Four state maps showing percent population change from natural change, domestic migration, international migration, and total, for July 2024 to July 2025.",
      "current_url": null,
      "refreshed_at": null,
-     "refresh_status": null,
+     "refresh_status": "stale-unrefreshable",
      "replica_status": null
     }
    ]
@@ -2312,7 +2312,7 @@
      "description": "Map of Bay Area price appreciation by area since January 2020, showing falling or flat prices in the core and strong gains in suburbs and exurbs.",
      "current_url": null,
      "refreshed_at": null,
-     "refresh_status": null,
+     "refresh_status": "stale-unrefreshable",
      "replica_status": "deferred"
     }
    ]
@@ -3884,9 +3884,9 @@
       "Zillow"
      ],
      "description": "Density plots of R-squared and Beta from regressions of state Y/Y home price changes on the national index, showing Florida as the highest R-squared and an outlier beta.",
-     "current_url": null,
-     "refreshed_at": null,
-     "refresh_status": null,
+     "current_url": "https://noon.homeeconomics.us/images/own/is-floridas-downturn-coming-for-the/2_20261202.png",
+     "refreshed_at": "2026-12-02T11:51:04+00:00",
+     "refresh_status": "refreshed",
      "replica_status": "approved"
     },
     {
@@ -4796,9 +4796,9 @@
       "Zillow (home prices)"
      ],
      "description": "Connected scatter of median home price versus median income for large US counties from 2014 to 2022, showing prices rising with incomes.",
-     "current_url": null,
-     "refreshed_at": null,
-     "refresh_status": null,
+     "current_url": "https://noon.homeeconomics.us/images/own/what-determines-home-prices/2_20261203.png",
+     "refreshed_at": "2026-12-03T11:59:45+00:00",
+     "refresh_status": "refreshed",
      "replica_status": "approved"
     }
    ]

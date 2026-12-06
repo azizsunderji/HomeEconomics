@@ -69,6 +69,9 @@ MIN_CHARS = 500
 MAX_PER_RUN = 25
 MORNING_MAX = 15            # 10:20-10:50 UTC: finish before the 11:00 synthesis re-collects the feeds
 MAX_TRIES = 3
+# Reporters whose articles are fetched before everything else, whatever their relevance score (20 Nov 2026, owner:
+# "make sure we prioritize Sasso's work"). Matched case-insensitively against the item's author and feed name.
+PRIORITY_AUTHORS = ("michael sasso",)
 WAIT_SECONDS = 8
 GAP_SECONDS = 6
 FEED_MAX = 60
@@ -126,11 +129,15 @@ def candidates(state: dict, limit: int) -> list[dict]:
     conn.row_factory = sqlite3.Row
     try:
         rows = conn.execute(
-            "SELECT id, url, title, body, relevance_score, published_at, collected_at FROM items "
+            "SELECT id, url, title, body, relevance_score, published_at, collected_at, author, feed_name FROM items "
             "WHERE collected_at >= ? AND (url LIKE 'https://www.bloomberg.com/%' OR url LIKE 'https://bloomberg.com/%') "
             "AND url NOT LIKE '%/videos/%' AND url NOT LIKE '%/audio/%' AND url NOT LIKE '%/live/%' "
             "ORDER BY COALESCE(relevance_score, 0) DESC, COALESCE(NULLIF(published_at, ''), collected_at) DESC",
             (cutoff,)).fetchall()
+        # priority reporters first (stable sort keeps relevance/newest order within each group); an article seen
+        # under several feeds counts as priority if any copy is bylined or fed by a priority reporter
+        prio = {r["url"] for r in rows if any(a in f"{r['author'] or ''} {r['feed_name'] or ''}".lower() for a in PRIORITY_AUTHORS)}
+        rows = sorted(rows, key=lambda r: r["url"] not in prio)
     finally:
         conn.close()
     out, seen = [], set()
