@@ -57,6 +57,13 @@ GNEWS_SEARCHES = [
     # research behind the owner's Housing Finance Policy Update and Housing and Communities Policy Update emails.
     ("urban-institute-housing", "Urban Institute: housing research (via Google News)",
      "site:urban.org housing OR mortgage OR homeownership OR renters OR zoning when:14d"),
+
+    # 6 Dec 2026: Inman (www.inman.com/feed) and City Limits (citylimits.org/feed/) answer every hourly fetch with a
+    # Cloudflare challenge (HTTP 403, cf-mitigated: challenge) for every user agent and alternate feed URL, from this
+    # server and GitHub Actions alike (Inman last fetched OK 2 Nov, City Limits 16 Sep). Google News site searches
+    # carry their headlines and decoded article links instead; the OPML points at these mirror files.
+    ("inman", "Inman (via Google News)", "site:inman.com when:14d"),
+    ("city-limits", "City Limits (via Google News)", "site:citylimits.org when:14d"),
 ]
 GNEWS_MAX = 25
 

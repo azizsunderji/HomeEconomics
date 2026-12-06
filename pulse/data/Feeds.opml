@@ -7,7 +7,7 @@
     <outline text="BiggerPockets" htmlUrl="https://www.biggerpockets.com/blog" xmlUrl="https://www.biggerpockets.com/blog/feed" type="rss" title="BiggerPockets" />
     <outline text="Brick Underground" type="rss" title="Brick Underground" xmlUrl="http://www.brickunderground.com/rss.xml" htmlUrl="https://www.brickunderground.com/" />
     <outline text="GeekEstate Blog" htmlUrl="https://geekestateblog.com/" type="rss" xmlUrl="https://geekestateblog.com/feed/" title="GeekEstate Blog" />
-    <outline title="Inman" htmlUrl="https://www.inman.com" type="rss" xmlUrl="https://www.inman.com/feed" text="Inman" />
+    <outline title="Inman (via Google News)" htmlUrl="https://www.inman.com" type="rss" xmlUrl="https://noon.homeeconomics.us/feeds/gn_inman.xml" text="Inman (via Google News)" />
     <outline title="News Releases | Move, Inc." htmlUrl="https://mediaroom.realtor.com/" xmlUrl="https://mediaroom.realtor.com/news_releases?pagetemplate=rss" type="rss" text="News Releases | Move, Inc." />
     <outline title="Realtor.com Research" text="Realtor.com Research" type="rss" htmlUrl="https://www.realtor.com/research/" xmlUrl="https://www.realtor.com/research/feed/" />
     <outline text="Redfin | Real Estate Tips for Home Buying, Selling &amp; More" title="Redfin | Real Estate Tips for Home Buying, Selling &amp; More" htmlUrl="https://www.redfin.com/blog/" xmlUrl="https://www.redfin.com/blog/feed/" type="rss" />
@@ -17,7 +17,7 @@
       <outline text="The Urbanist" htmlUrl="https://www.theurbanist.org/" xmlUrl="https://www.theurbanist.org/rss/" type="rss" title="The Urbanist" />
       <outline text="Economist: Business" htmlUrl="https://www.economist.com/business" xmlUrl="https://www.economist.com/business/rss.xml" type="rss" title="Economist: Business" />
       <outline type="rss" text="Vox: Eric Levitz" htmlUrl="https://www.vox.com/author/eric-levitz" xmlUrl="https://www.vox.com/authors/eric-levitz/rss" title="Vox: Eric Levitz" />
-      <outline title="Search Results for “rss” – City Limits" type="rss" htmlUrl="https://citylimits.org" xmlUrl="https://citylimits.org/feed/" text="Search Results for “rss” – City Limits" />
+      <outline title="City Limits (via Google News)" type="rss" htmlUrl="https://citylimits.org" xmlUrl="https://noon.homeeconomics.us/feeds/gn_city-limits.xml" text="City Limits (via Google News)" />
       <outline title="Economist: United States" htmlUrl="https://www.economist.com/united-states" text="Economist: United States" xmlUrl="https://www.economist.com/united-states/rss.xml" type="rss" />
       <outline htmlUrl="https://www.economist.com/special-report" type="rss" title="Economist: Special report" text="Economist: Special report" xmlUrl="https://www.economist.com/special-report/rss.xml" />
       <outline title="Economist: Letters" text="Economist: Letters" xmlUrl="https://www.economist.com/letters/rss.xml" type="rss" htmlUrl="https://www.economist.com/letters" />
