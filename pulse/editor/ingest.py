@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 from datetime import datetime, timezone
 
@@ -57,6 +58,58 @@ def latest_brief_for(date: str) -> tuple[int, dict] | None:
         return None
     finally:
         conn.close()
+
+
+_OWN_PNG_RE = re.compile(r"(https://noon\.homeeconomics\.us/images/own/[A-Za-z0-9_./-]+?\.png)")
+CHART_WIDTH = 1920
+
+
+def ensure_chart_width(draft: dict) -> list[tuple[str, int]]:
+    """Owner rule (memory charts-1920-sharp): every chart image in an edition is 1920 px wide. Callback images of
+    older own-publications are natively 1200-1332 px (Substack originals, or hand-made _hd copies), and went out at
+    that size on 1-3 Dec 2026. Any hosted /images/own/*.png narrower than 1920 gets a sibling '<name>_w1920.png'
+    (Lanczos resize; this gives uniform dimensions, it cannot add detail the original never had) and the draft links
+    to it. The original file is never touched. Returns [(url, original_width)] for what was changed."""
+    from PIL import Image
+    from own_chart_meta import IMAGES_ROOT
+    changed: list[tuple[str, int]] = []
+    cache: dict[str, str] = {}
+
+    def fix(url: str) -> str:
+        if url in cache:
+            return cache[url]
+        out = url
+        try:
+            src = IMAGES_ROOT / url.split("/images/", 1)[1]
+            if src.exists() and not src.stem.endswith("_w1920"):
+                with Image.open(src) as im:
+                    w, h = im.size
+                    if w < CHART_WIDTH:
+                        dest = src.with_name(src.stem + "_w1920.png")
+                        if not dest.exists():
+                            big = im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB")
+                            big = big.resize((CHART_WIDTH, round(h * CHART_WIDTH / w)), Image.LANCZOS)
+                            big.save(dest, "PNG", optimize=True)
+                        out = url[: -len(src.name)] + dest.name
+                        changed.append((url, w))
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"chart width check skipped for {url}: {e}")
+        cache[url] = out
+        return out
+
+    def walk(o):
+        if isinstance(o, str):
+            return _OWN_PNG_RE.sub(lambda m: fix(m.group(1)), o)
+        if isinstance(o, list):
+            return [walk(x) for x in o]
+        if isinstance(o, dict):
+            return {k: walk(v) for k, v in o.items()}
+        return o
+
+    for k in ("intro", "entries", "paper_of_the_day"):
+        if k in draft:
+            draft[k] = walk(draft[k])
+    return changed
 
 
 def build_draft(brief: dict, date: str) -> dict:
@@ -111,6 +164,11 @@ def ingest(date: str | None = None, replace: bool = False) -> dict | None:
             logger.info(f"release chart {r['key']}: {r.get('action')} {r.get('url') or r.get('note') or r.get('error') or ''}")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"release charts skipped: {e}")
+    try:
+        for url, w in ensure_chart_width(draft):
+            logger.info(f"chart {url} was {w} px wide; draft now links its {CHART_WIDTH} px copy")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"chart width step skipped: {e}")
     row = drafts.create(date, rid, draft, replace=replace)
     logger.info(f"draft {date} created from briefing #{rid} ({len(draft['entries'])} entries)")
     _relay_rate_warnings(draft, date)
