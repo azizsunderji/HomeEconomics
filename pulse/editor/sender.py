@@ -158,12 +158,30 @@ def _failed_path(date: str) -> Path:
 
 
 def _record_failed(date: str, failed: list[dict]) -> Path:
-    RECOVERY_DIR.mkdir(parents=True, exist_ok=True)
-    path = _failed_path(date)
+    """Always writes failed_<date>.json (the serverhealth 'noon-partial' check watches for it). If the recovery
+    folder cannot be written, falls back to the log folder and finally to the log itself, so the list is never lost."""
     emails = sorted({m["to"][0] for m in failed}, key=str.lower)
-    path.write_text(json.dumps({"date": date, "recorded_at": datetime.now(timezone.utc).isoformat(),
-                                "count": len(emails), "emails": emails}, indent=1))
+    body = json.dumps({"date": date, "recorded_at": datetime.now(timezone.utc).isoformat(),
+                       "count": len(emails), "emails": emails}, indent=1)
+    path = _failed_path(date)
+    for target in (path, Path.home() / "work" / "noon" / "logs" / f"failed_{date}.json"):
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(body)
+            return target
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"could not write {target}: {e}")
+    logger.error(f"FAILED RECIPIENTS for {date}: {emails}")
     return path
+
+
+def _telegram(text: str) -> None:
+    """Telegram notice through tgnotify, the same bot the server-health alerts use. Never raises."""
+    try:
+        import subprocess
+        subprocess.run([str(Path.home() / ".local" / "bin" / "tgnotify"), text], capture_output=True, timeout=30)
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"telegram notice failed: {e}")
 
 
 def _send_subscribers(draft: dict) -> tuple[bool, str]:
@@ -175,7 +193,11 @@ def _send_subscribers(draft: dict) -> tuple[bool, str]:
     sent = 0
     failed: list[dict] = []
     for chunk in chunks:
-        ok_part, bad_part = _send_chunk(api_key, date, chunk, deadline)
+        try:
+            ok_part, bad_part = _send_chunk(api_key, date, chunk, deadline)
+        except Exception as e:  # noqa: BLE001
+            logger.error(f"batch raised {e!r}; counting its {len(chunk)} recipients as not sent")
+            ok_part, bad_part = [], chunk
         sent += len(ok_part)
         failed += bad_part
         if bad_part:
@@ -185,7 +207,11 @@ def _send_subscribers(draft: dict) -> tuple[bool, str]:
         retry_deadline = time.monotonic() + SEND_BUDGET_SECONDS // 2
         again, failed_now = [], []
         for i in range(0, len(failed), 25):
-            ok_part, bad_part = _send_chunk(api_key, date, failed[i:i + 25], retry_deadline)
+            try:
+                ok_part, bad_part = _send_chunk(api_key, date, failed[i:i + 25], retry_deadline)
+            except Exception as e:  # noqa: BLE001
+                logger.error(f"retry batch raised {e!r}")
+                ok_part, bad_part = [], failed[i:i + 25]
             again += ok_part
             failed_now += bad_part
         sent += len(again)
@@ -194,6 +220,8 @@ def _send_subscribers(draft: dict) -> tuple[bool, str]:
     if failed:
         path = _record_failed(date, failed)
         line += f"; {len(failed)} NOT SENT, addresses in {path} (run: cli.py resend_missed {date})"
+        _telegram(f"Housing at Noon: {len(failed)} recipients did NOT receive the {date} edition "
+                  f"({sent}/{len(emails)} sent). List: {path}. On the server run cli.py resend_missed {date}.")
         send_alert(f"{len(failed)} recipients missed the {date} edition",
                    f"{line}\nAfter checking nobody in the file received it, run on the server:\n"
                    f"cd /home/aziz/work/HomeEconomics/pulse/editor && /home/aziz/work/pulse-venv/bin/python cli.py resend_missed {date}")
