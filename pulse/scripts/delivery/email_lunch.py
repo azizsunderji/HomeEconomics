@@ -562,6 +562,18 @@ def _caption_text_html(caption: str) -> str:
     return "".join(out)
 
 
+_ALT_URL_ONLY_RE = re.compile(r"^(?:https?://|www\.|[\w-]+\.[a-z]{2,}/)\S*$", re.I)
+
+
+def _image_alt(caption: str) -> str:
+    """Alt text: the caption as plain text. A caption that is only a link (the ProMap map cards carry
+    'thepromap.com/word-word' as their caption) is not a description, so it gets a real one."""
+    plain = _caption_plain(caption).strip()
+    if not plain or all(_ALT_URL_ONLY_RE.match(t) for t in plain.split()):
+        return "Map from the ProMap showing local housing data for this story" if plain else "Chart"
+    return plain
+
+
 def _image_block(caption: str, url: str, margin: str) -> str:
     """One image block: the picture at the column width and, when the caption
     is not empty, the caption beneath it. `margin` is the CSS margin shorthand."""
@@ -570,7 +582,7 @@ def _image_block(caption: str, url: str, margin: str) -> str:
         cap_html = (f'<div style="font-family:{FONT}; font-size:13px; line-height:1.5; '
                     f'color:{_tint(INK, 0.7)}; margin:6px 0 0 0;">{_caption_html(caption)}</div>')
     return (f'<div style="margin:{margin};">'
-            f'<img src="{_esc(url)}" alt="{_esc(_caption_plain(caption))}" width="600" '
+            f'<img src="{_esc(url)}" alt="{_esc(_image_alt(caption))}" width="600" '
             f'style="display:block;width:100%;max-width:600px;height:auto;border:0;">'
             f'{cap_html}</div>')
 
