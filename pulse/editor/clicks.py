@@ -49,7 +49,24 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS ix_events_edition ON events(edition, type);
 CREATE INDEX IF NOT EXISTS ix_events_email ON events(email, type);
+CREATE TABLE IF NOT EXISTS suppressed (   -- addresses no longer mailed after repeated bounces, see suppress.py
+  email         TEXT PRIMARY KEY,
+  suppressed_at TEXT NOT NULL,
+  bounce_count  INTEGER,
+  first_bounce  TEXT,
+  last_bounce   TEXT,
+  reason        TEXT,
+  restored_at   TEXT
+);
 """
+
+
+def bare_email(value) -> str | None:
+    """'Name <addr@x.com>' or '"Name" <addr@x.com>' -> 'addr@x.com', lowercase (Resend echoes the To header as sent;
+    312 bounce events carried the display-name form until 6 Dec 2026, which broke address matching)."""
+    from email.utils import parseaddr
+    addr = parseaddr(str(value or ""))[1].strip().lower()
+    return addr or (str(value or "").strip().lower() or None)
 
 
 def connect() -> sqlite3.Connection:
@@ -106,7 +123,7 @@ def _row(body: bytes, svix_id: str, received_at: str | None = None) -> tuple:
     return (
         svix_id, event.get("type") or "unknown", created,
         received_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        (to[0] if to else "").lower() or None, d.get("email_id"), d.get("subject"),
+        bare_email(to[0] if to else ""), d.get("email_id"), d.get("subject"),
         tags.get("edition") or _edition_fallback(created), tags.get("tier"),
         link, _link_id(link), int(bool(link and any(m in link for m in WALL_MARKERS))),
         click.get("userAgent"), click.get("ipAddress"), body.decode("utf-8", "replace"),

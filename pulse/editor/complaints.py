@@ -36,7 +36,8 @@ def _hdr() -> dict:
 def unsubscribe_complainer(email: str, dry_run: bool = False, reason: str = "spam-complaint", log: Path | None = None) -> dict:
     """Mark the Clerk user with this email unsubscribed. Returns a small result dict (also appended to `log`, default LOG).
     `reason` is stored as pulseNewsletter.unsubReason ("spam-complaint" from the webhook, "dead-address" for bounces)."""
-    email = (email or "").strip().lower()
+    from email.utils import parseaddr
+    email = parseaddr(email or "")[1].strip().lower() or (email or "").strip().lower()   # "Name <a@b.c>" -> a@b.c
     log = log or LOG
     res = {"email": email, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "reason": reason}
     try:
