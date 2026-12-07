@@ -206,6 +206,8 @@ VERIFY_JS = r"""JSON.stringify((()=>{const ed=%s; const blocks=[...ed.querySelec
     links:[...ed.querySelectorAll('a[href]')].length,
     hrefs:[...ed.querySelectorAll('a[href]')].filter(a=>!a.closest('section[data-block]')).map(a=>a.href),
     caption_links:[...ed.querySelectorAll('section[data-block] a[href]')].map(a=>a.href),
+    autolinks:[...ed.querySelectorAll('a[href]')].filter(a=>!a.closest('section[data-block]') &&
+        a.textContent.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/$/,'')===a.hostname.replace(/^www\./,'')).map(a=>a.href),
     images:ed.querySelectorAll('section img').length,
     captions:[...ed.querySelectorAll('section')].map(s=>{const sp=[...s.parentElement.querySelectorAll('span')].filter(x=>x.children.length==0);
         return sp.length?sp[sp.length-1].textContent:null}),
@@ -261,7 +263,9 @@ async def _verify(t, edit: str, art: Article, shots: str | None, cover: str) -> 
         problems.append(f"images {check['images']} != {exp['images']}")
     # X turns a typed "@handle" into a profile link on its own; those extra links are expected
     check["mention_links"] = [h for h in check["hrefs"] if re.fullmatch(r"https://x\.com/@\w+", h)]
-    check["hrefs"] = [h for h in check["hrefs"] if h not in check["mention_links"]]
+    # ... and a bare domain typed in the text ("Realtor.com") becomes a link to that domain (7 Dec 2026)
+    auto = {h for h in check.get("autolinks") or [] if _norm(h) not in {_norm(w) for w in exp["hrefs"]}}
+    check["hrefs"] = [h for h in check["hrefs"] if h not in check["mention_links"] and h not in auto]
     if [_norm(h) for h in check["hrefs"]] != [_norm(h) for h in exp["hrefs"]]:
         got, want = [_norm(h) for h in check["hrefs"]], [_norm(h) for h in exp["hrefs"]]
         diff = [(i, g, w) for i, (g, w) in enumerate(zip(got, want)) if g != w][:5]
