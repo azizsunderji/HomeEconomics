@@ -297,8 +297,9 @@ def send_notification(date: str, magic_url: str, shown: int, total: int) -> bool
         f'<p style="margin:0 0 24px 0;"><a href="{magic_url}" style="display:inline-block;'
         'background:#0BB4FF;color:#ffffff;text-decoration:none;padding:12px 20px;'
         'font-size:16px;">Edit today&rsquo;s edition</a></p>'
-        '<p style="margin:0;font-size:14px;color:#888888;">It sends at noon ET whether or not you edit it. '
-        'Open the editor and press Hold if it should not go out today.</p></div>'
+        '<p style="margin:0;font-size:14px;color:#888888;">It is held and will not send until you release it. '
+        'Open the editor and press Resume today&rsquo;s send: before 11:59 am ET it goes out at 11:59; '
+        'after that it sends at once (until 6 pm ET).</p></div>'
     )
     ok = _post_resend(_api_key(), "https://api.resend.com/emails",
                       {"from": render.EMAIL_FROM, "to": [paths.OWNER_EMAIL],

@@ -104,7 +104,7 @@ def create(date: str, source_id: int | None, obj: dict, replace: bool = False) -
             conn.execute("DELETE FROM draft_versions WHERE date = ?", (date,))
         conn.execute(
             "INSERT INTO drafts (date, source_id, json, version, status, created_at, updated_at) "
-            "VALUES (?, ?, ?, 1, 'draft', ?, ?)",
+            "VALUES (?, ?, ?, 1, 'held', ?, ?)",  # held by default; the owner releases each edition (owner, 4 Dec 2026)
             (date, source_id, body, ts, ts),
         )
         conn.execute(
