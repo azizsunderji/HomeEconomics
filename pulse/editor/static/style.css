@@ -80,6 +80,7 @@ h2 { font-family: var(--serif); font-weight: normal; font-size: 22px; margin: 36
 .rich .ctxbtns { display: inline-flex; align-items: center; }
 .rich .ctxmv { border: 0; background: transparent; color: #7F7570; font-size: 13px; line-height: 1; padding: 4px 6px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .rich .ctxmv:hover { color: var(--ink); }
+.rich .ctxmv.imgopen { font-size: 17px; }
 .rich .ctx p { margin: 0 0 12px 0; }
 .rich .ctx p:last-child { margin-bottom: 0; }
 /* a pull quote (markdown "::: quote" … "-- who" … ":::"), style B as in the email (owner, 20 Oct 2026) */

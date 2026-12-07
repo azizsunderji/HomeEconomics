@@ -48,6 +48,7 @@
     return '<figure class="img" contenteditable="false" data-url="' + escAttr(url) + '">' +
       '<img src="' + escAttr(url) + '" alt="">' +
       '<div class="caprow"><div class="cap" contenteditable="true" data-placeholder="Caption (optional)">' + inlineToHtml(caption) + '</div>' +
+      '<button type="button" class="ctxmv imgopen" data-act="imgopen" title="Open the full-size image in a new tab">⤢</button>' +  // owner, 7 Dec 2026
       '<button type="button" class="ctxmv" data-act="imgup" title="Move the image up one paragraph (Alt+↑ in the caption)">↑</button>' +
       '<button type="button" class="ctxmv" data-act="imgdown" title="Move the image down one paragraph (Alt+↓ in the caption)">↓</button>' +
       '<button type="button" class="btn icon rm" data-act="rmimg" title="Remove image">✕</button></div></figure>';
@@ -401,6 +402,7 @@
       if (act === 'link') startLink(ed);
       else if (act === 'unlink') removeLink(ed);
       else if (act === 'image') startImage(ed);
+      else if (act === 'imgopen') { const f = b.closest('figure.img'); if (f && f.dataset.url) window.open(f.dataset.url, '_blank', 'noopener'); }
       else if (act === 'rmimg') { const f = b.closest('figure.img'); if (f) { f.remove(); onRichInput(ed); } }
       else if (act === 'context') insertContext(ed);
       else if (act === 'quote') insertQuote(ed);
