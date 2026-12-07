@@ -1431,6 +1431,13 @@ def _intro_text(briefing: dict, entries: list[dict]) -> tuple[str, str]:
 
 # ── Tiering ─────────────────────────────────────────────────────────────
 
+# Owner, 7 Dec 2026: "some kind of indicator next to the premium themes ... quite subtle, but so that even people
+# who pay know that they're only getting that because they're premium subscribers." Small grey capitals after the
+# title, in every tier (the free edition's locked themes carry it too).
+PREMIUM_LABEL = ('<span style="font-family:{font}; font-size:11px; line-height:1; font-weight:600; letter-spacing:0.08em; '
+                 'color:{muted}; white-space:nowrap; vertical-align:2px;">&nbsp;&nbsp;PREMIUM</span>')
+
+
 def _split_entries(entries: list[dict], tier: str) -> tuple[list[dict], list[dict]]:
     """(shown, withheld) for the requested tier."""
     if tier not in ("free", "social"):
@@ -1577,12 +1584,15 @@ def render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, 
     # (replaces the "More in the premium edition" title box).
     listed = entries if (walled and LOCKED_INLINE) else shown
     locked_ids = {id(w) for w in withheld} if walled else set()
+    premium_ids = {id(w) for w in _split_entries(entries, "free")[1]}
+    premium_tag = PREMIUM_LABEL.format(font=FONT, muted=MUTED)
     if listed:
         parts.append(_spacer(SECTION_GAP))
         for i, e in enumerate(listed, start=1):
             num = e.get("rank") if isinstance(e.get("rank"), int) else i
             title = (e.get("title") or "").strip()
             title = title[:1].upper() + title[1:]
+            tag = premium_tag if id(e) in premium_ids else ""
             if id(e) in locked_ids:
                 pad_bottom = 0 if i == len(listed) else 40
                 parts.append(
@@ -1592,7 +1602,7 @@ def render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, 
                     f'<td style="font-family:{FONT}; font-size:19px; line-height:1.3; font-weight:700; '
                     f'color:{BLUE}; padding:0 12px 0 0; vertical-align:top; white-space:nowrap;">{num}</td>'
                     f'<td style="font-family:{FONT}; font-size:19px; line-height:1.3; font-weight:700; '
-                    f'color:{INK}; padding:0; vertical-align:top;">{_esc(title)}</td>'
+                    f'color:{INK}; padding:0; vertical-align:top;">{_esc(title)}{tag}</td>'
                     f'</tr></table>'
                     # owner, 25 Nov 2026: "it's easy to skip over those premium themes because they're so small ...
                     # just do a '...' mid-sentence with 'Upgrade to read'": about three lines of the theme in body
@@ -1619,7 +1629,7 @@ def render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, 
                 f'<td style="font-family:{FONT}; font-size:19px; line-height:1.3; font-weight:700; '
                 f'color:{BLUE}; padding:0 12px 0 0; vertical-align:top; white-space:nowrap;">{num}</td>'
                 f'<td style="font-family:{FONT}; font-size:19px; line-height:1.3; font-weight:700; '
-                f'color:{INK}; padding:0; vertical-align:top;">{_esc(title)}</td>'
+                f'color:{INK}; padding:0; vertical-align:top;">{_esc(title)}{tag}</td>'
                 f'</tr></table>'
                 f'{_entry_body(summary, body_text)}'
                 f'{pills_html}'
