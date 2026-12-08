@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Housing at Noon — editor</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/static/favicon.png" sizes="64x64" type="image/png"><link rel="shortcut icon" href="/favicon.ico">
-<link rel="stylesheet" href="/static/style.css?v=20261207imgOpen"></head>
+<link rel="stylesheet" href="/static/style.css?v=20261208boldItalic"></head>
 <body>
 <div class="topbar"><div class="inner">
   <span class="brand">Housing at Noon</span>
@@ -21,6 +21,8 @@
     <h2>Standfirst</h2>
     <div class="rich" id="intro" contenteditable="true" data-kind="intro"></div>
     <div class="tools" data-for="intro">
+      <button class="btn fmt" data-act="bold" title="Bold the selection (⌘B)"><b>B</b></button>
+      <button class="btn fmt" data-act="italic" title="Italicize the selection (⌘I)"><i>I</i></button>
       <button class="btn" data-act="link">Link</button>
       <button class="btn" data-act="unlink">Unlink</button>
       <button class="btn" data-act="image">Image</button>
@@ -67,7 +69,7 @@
 
 <!-- shared by every Image button: opens the camera roll / files on a phone -->
 <input type="file" id="imgFile" accept="image/*,.heic,.heif" hidden>
-<script src="/static/app.js?v=20261207imgOpen"></script>
+<script src="/static/app.js?v=20261208boldItalic"></script>
 <script src="/static/vendor/nspell-2.1.5.min.js"></script>
 <script src="/static/spellrules.js?v=20261028"></script>
 <script src="/static/spell.js?v=20261028"></script>

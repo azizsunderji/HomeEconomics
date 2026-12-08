@@ -28,6 +28,11 @@
   // link that stays live in the free edition. Only the title "free" is kept
   // (as data-free="1"); any other title is dropped.
   const FREE_TITLE = 'free';
+  // Bold and italic (owner, 8 Dec 2026): markdown **bold** and *italic*, the same rule as the email
+  // renderer (email_lunch._emphasis). A marker must hug its text; a lone * (a footnote) stays as is.
+  const BOLD_RE = /(?<![\w*])\*\*(?=\S)((?:(?!<br><br>)[^\n])+?)(?<=\S)\*\*(?![\w*])/g;
+  const ITAL_RE = /(?<![\w*])\*(?=[^\s*])((?:(?!<br><br>)[^\n*])+?)(?<=[^\s*])\*(?![\w*])/g;
+  const emphasis = html => html.replace(BOLD_RE, '<strong>$1</strong>').replace(ITAL_RE, '<em>$1</em>');
   function inlineToHtml(text) {
     const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/g;
     let out = '', i = 0, m;
@@ -37,7 +42,7 @@
       out += '<a href="' + escAttr(m[2]) + '"' + (title === FREE_TITLE ? ' data-free="1"' : '') + '>' + esc(m[1]) + '</a>';
       i = m.index + m[0].length;
     }
-    return out + esc(text.slice(i));
+    return emphasis(out + esc(text.slice(i)));
   }
   // ![caption](url) on a line of its own: an image block. The caption is the alt text and may
   // hold markdown links (owner, 4 Nov 2026): ![Rents, from [Apartment List](https://…) data](url).
@@ -121,7 +126,7 @@
   // Clipboard HTML -> text plus <a href> only (data-free kept). Returns '' when there is
   // no http(s) link, so the caller falls back to plain text. Several blocks become <p>s.
   function pastedLinksHtml(html) {
-    if (!html || !/<a\s[^>]*href/i.test(html)) return '';
+    if (!html || !/<(a\s[^>]*href|b|strong|i|em)[\s>]/i.test(html)) return '';
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const BLOCK = /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|TR|TABLE|SECTION|ARTICLE|FIGURE)$/;
     const blocks = []; let cur = '', links = 0;
@@ -136,6 +141,11 @@
           cur += '<a href="' + escAttr(n.getAttribute('href')) + '"' + (n.hasAttribute('data-free') ? ' data-free="1"' : '') + '>' +
             esc(n.textContent.replace(/\s+/g, ' ')) + '</a>';
           continue;
+        }
+        if (/^(B|STRONG|I|EM)$/.test(n.tagName) && n.textContent.trim()) {
+          // bold / italic survive a cut and paste inside the brief (owner, 8 Dec 2026)
+          const t = /^(B|STRONG)$/.test(n.tagName) ? 'strong' : 'em'; links++;
+          cur += '<' + t + '>'; walk(n); cur += '</' + t + '>'; continue;
         }
         const block = BLOCK.test(n.tagName);
         if (block) flush();
@@ -201,6 +211,15 @@
           const url = n.getAttribute('data-url') || '';
           if (url) paras.push('![' + cap + '](' + url + ')');
           continue;
+        }
+        if (/^(B|STRONG|I|EM)$/.test(tag)) {
+          // bold / italic: markers hug the text (spaces stay outside); no doubled markers when nested in the same style
+          const sel = /^(B|STRONG)$/.test(tag) ? 'b,strong' : 'i,em', mark = sel === 'b,strong' ? '**' : '*';
+          const outer = n.parentElement && n.parentElement.closest(sel);
+          if (outer && root.contains(outer)) { walk(n); continue; }
+          const saved = cur; cur = ''; walk(n); const inner = cur; cur = saved;
+          const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner);
+          cur += m[2] ? m[1] + mark + m[2] + mark + m[3] : inner; continue;
         }
         if (tag === 'A') {
           const href = n.getAttribute('href') || '', t = n.textContent;
@@ -399,7 +418,8 @@
     section.addEventListener('click', ev => {
       const b = ev.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act;
-      if (act === 'link') startLink(ed);
+      if (act === 'bold' || act === 'italic') { document.execCommand('styleWithCSS', false, false); document.execCommand(act); }
+      else if (act === 'link') startLink(ed);
       else if (act === 'unlink') removeLink(ed);
       else if (act === 'image') startImage(ed);
       else if (act === 'imgopen') { const f = b.closest('figure.img'); if (f && f.dataset.url) window.open(f.dataset.url, '_blank', 'noopener'); }
@@ -692,8 +712,10 @@
   }
 
   // ── entries ───────────────────────────────────────────────────────
+  const FMT_BTNS = '<button class="btn fmt" data-act="bold" title="Bold the selection (⌘B)"><b>B</b></button>' +
+    '<button class="btn fmt" data-act="italic" title="Italicize the selection (⌘I)"><i>I</i></button>';
   function toolsHtml() {
-    return '<div class="tools">' +
+    return '<div class="tools">' + FMT_BTNS +
       '<button class="btn" data-act="link">Link</button>' +
       '<button class="btn" data-act="unlink">Unlink</button>' +
       '<button class="btn" data-act="image">Image</button>' +
@@ -805,7 +827,7 @@
     const f = (k, label) => '<div class="field"><label>' + label + '</label><textarea data-k="' + k + '" rows="1"' + (k === 'url' ? ' inputmode="url" autocapitalize="off" autocomplete="off"' : '') + '>' + esc(p[k] || '') + '</textarea></div>';
     host.innerHTML = f('title', 'Title') + f('authors', 'Authors') + f('publication', 'Publication') + f('url', 'URL') +
       '<div class="sub">Summary</div><div class="rich" contenteditable="true" data-kind="paper">' + mdToHtml(p.summary) + '</div>' +
-      '<div class="tools"><button class="btn" data-act="link">Link</button><button class="btn" data-act="unlink">Unlink</button>' +
+      '<div class="tools">' + FMT_BTNS + '<button class="btn" data-act="link">Link</button><button class="btn" data-act="unlink">Unlink</button>' +
       '<button class="btn" data-act="image">Image</button>' +
       '<button class="btn" data-act="context" title="Add a shaded Context box at the cursor (or around the selected paragraphs)">Context</button>' +
       '<button class="btn" data-act="quote" title="Add a pull quote at the cursor (or turn the selected paragraph into one)">Quote</button>' +

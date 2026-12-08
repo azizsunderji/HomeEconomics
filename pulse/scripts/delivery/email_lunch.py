@@ -1283,6 +1283,17 @@ def _bare_url_anchor(m: re.Match) -> str:
     return f'<a href="{href}" target="_blank" style="{BODY_LINK_STYLE}">{raw}</a>{tail}'
 
 
+# Bold and italic (owner, 8 Dec 2026): markdown **bold** and *italic* from the editor's B / I buttons. Same rule
+# as the editor (app.js BOLD_RE / ITAL_RE): a marker must hug its text, never crosses a paragraph, and a lone *
+# (a footnote mark) is left alone. Applied to the finished HTML; '*' never appears inside our tags.
+_BOLD_RE = re.compile(r"(?<![\w*])\*\*(?=\S)((?:(?!<br><br>)[^\n])+?)(?<=\S)\*\*(?![\w*])")
+_ITAL_RE = re.compile(r"(?<![\w*])\*(?=[^\s*])((?:(?!<br><br>)[^\n*])+?)(?<=[^\s*])\*(?![\w*])")
+
+
+def _emphasis(html: str) -> str:
+    return _ITAL_RE.sub(r"<em>\1</em>", _BOLD_RE.sub(r"<strong>\1</strong>", html))
+
+
 def _body_links(text: str, narrow: bool = True) -> str:
     """_md_links() with every anchor restyled for body copy: ink-coloured,
     underlined with a 2px rule, never blue and never visited-purple. Keeps
@@ -1306,7 +1317,7 @@ def _body_links(text: str, narrow: bool = True) -> str:
         free = ' data-free="1"' if _DATA_FREE_RE.search(m.group(0)) else ""
         return f'<a href="{m.group(1)}"{free} target="_blank" style="{BODY_LINK_STYLE}">'
 
-    return _autolink_bare_urls(re.sub(r'<a\s+href="([^"]+)"[^>]*>', _restyle, html))
+    return _emphasis(_autolink_bare_urls(re.sub(r'<a\s+href="([^"]+)"[^>]*>', _restyle, html)))
 
 
 def _link(text: str, url: str, color: str = BLUE, weight: str = "normal") -> str:
