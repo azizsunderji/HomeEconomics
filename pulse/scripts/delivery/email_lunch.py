@@ -1212,17 +1212,19 @@ def _entry_body(summary: str, body_text: str) -> str:
 
 
 def _standfirst_html(intro: str, body_text: str) -> str:
-    """The standfirst paragraph(s); an image line becomes a block between them."""
+    """The standfirst paragraph(s); an image line becomes a block between them. The standfirst is the owner's
+    own text, so its links stay where he put them: no verb-anchor narrowing (owner, 9 Dec 2026: the link on
+    a book title had moved onto "read")."""
     style = (f'{body_text} font-family:{STANDFIRST_FONT or FONT}; font-size:{STANDFIRST_SIZE}px; '
              f'line-height:1.6;')
     segs = _split_images(intro)
     if not any(s[0] == "image" for s in segs):
-        return f'<p style="{style} margin:0;">{_body_links(_fix_sentence_starts(intro))}</p>\n'
+        return f'<p style="{style} margin:0;">{_body_links(_fix_sentence_starts(intro), narrow=False)}</p>\n'
     out = []
     for i, s in enumerate(segs):
         margin = f"{IMAGE_GAP}px 0 0 0" if i else "0"
         if s[0] == "text":
-            out.append(f'<p style="{style} margin:{margin};">{_body_links(_fix_sentence_starts(s[1]))}</p>')
+            out.append(f'<p style="{style} margin:{margin};">{_body_links(_fix_sentence_starts(s[1]), narrow=False)}</p>')
         else:
             out.append(_image_block(s[1], s[2], margin))
     return "".join(out) + "\n"
