@@ -136,9 +136,18 @@ def numbers(summary: str) -> set[str]:
 
 # ── prior editions ──────────────────────────────────────────────────────
 
+def is_auto_repeat(e: dict) -> bool:
+    """True for an entry this filter removed (never shown to readers), as opposed to one the owner deleted."""
+    return bool(e.get("_repeat_of")) or str(e.get("_deleted_reason") or "").startswith("repeat of ")
+
+
 def _record(e: dict, kind: str) -> dict:
     s = e.get("summary") or ""
-    return {"title": e.get("title") or "", "para": first_paragraph(s), "urls": sorted(article_urls(s)),
+    # An entry this filter removed was never published. Its title and opening paragraph still count (they repeat an
+    # earlier entry anyway), but the articles it cited do not: a later entry built on one of them must not be caught
+    # by the shared-URL rule (owner, 9 Dec 2026: the NYT A.I.-permits story was cited only inside a removed theme).
+    urls = [] if is_auto_repeat(e) else sorted(article_urls(s))
+    return {"title": e.get("title") or "", "para": first_paragraph(s), "urls": urls,
             "nums": sorted(numbers(s)), "kind": kind}
 
 
@@ -339,4 +348,37 @@ def filter_repeats(entries: list[dict], as_of: str, openai_client=None, n: int =
                                "reason": e["_deleted_reason"], **e["_repeat_of"]})
         logger.info(f"REPEAT dropped {e.get('title', '')[:70]!r}: {e['_deleted_reason'][:100]} "
                     f"(cos {m['cos']}, {m['rule']})")
+    try:
+        log["stranded"] = stranded_sources(removed, kept, editions)
+    except Exception as ex:  # noqa: BLE001
+        log["stranded_error"] = str(ex)[:300]
     return kept, removed, log
+
+
+def stranded_sources(removed: list[dict], kept: list[dict], editions: list[dict]) -> list[dict]:
+    """Articles cited by a removed entry that no kept entry cites and no earlier edition cited (owner, 9 Dec 2026:
+    "a source is still eligible to be included later, even if the theme gets removed"). The 8 Dec first draft put
+    the NYT story on A.I. and permitting at the end of a data-center theme; the theme was a repeat, so the story
+    went with it and never ran. These are carried into the next synthesis pool (synthesize._carried_over_items).
+    Returns [{url (as cited), norm, from_title, item_ids}]."""
+    kept_urls: set[str] = set()
+    for e in kept:
+        kept_urls |= article_urls(e.get("summary") or "")
+    prior_urls = {u for ed in editions for r in ed["entries"] for u in r.get("urls") or []}
+    prior_text = {(ed["date"], r["title"]): f"{r['title']}\n\n{r['para']}".strip()
+                  for ed in editions for r in ed["entries"]}
+    out: list[dict] = []
+    seen: set[str] = set()
+    for e in removed:
+        s = e.get("summary") or ""
+        cited = article_urls(s)
+        ro = e.get("_repeat_of") or {}
+        for raw in _MD_LINK_RE.findall(s):
+            n = normalize_url(raw)
+            if n not in cited or n in kept_urls or n in prior_urls or n in seen:
+                continue
+            seen.add(n)
+            out.append({"url": raw, "norm": n, "from_title": e.get("title") or "",
+                        "item_ids": list(e.get("item_ids") or []),
+                        "repeat_of_text": prior_text.get((ro.get("date"), ro.get("title")), ro.get("title") or "")})
+    return out

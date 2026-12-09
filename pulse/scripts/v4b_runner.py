@@ -1463,6 +1463,56 @@ def _set_writer_model(model: str) -> None:
     _synth.MODEL = model
 
 
+# A stranded article is carried over only when it is about something other than the story its removed theme
+# repeated: cosine(article title + opening, the earlier entry's title + first paragraph) below this. Calibrated on the
+# 31 stranded articles of the 8 Dec first draft (scripts 87-88 in OVH/2026_12_04_NoonPayrolls): the NYT A.I.-permits
+# story scored 0.465 against the data-center theme; articles on the repeated stories themselves (Fed hike coverage,
+# the Zillow forecast, the BAAJA signing, Krugman on the shrinking workforce) scored 0.54-0.87. Ten of the 31 passed.
+STRANDED_MAX_COS = 0.50
+
+
+def resolve_stranded_items(conn: sqlite3.Connection, stranded: list[dict], embed_fn=None) -> list[dict]:
+    """Map each stranded article URL (repeat_filter.stranded_sources) to its row in items (first among the removed
+    entry's own item ids, then by exact URL), then keep only articles about a different story from the one their
+    removed theme repeated (STRANDED_MAX_COS; embed_fn(texts) -> unit vectors). Without embed_fn, or if embedding
+    fails, nothing is carried. Never raises."""
+    from analysis.repeat_filter import normalize_url as _rf_norm
+    found: list[dict] = []
+    for s in stranded:
+        try:
+            row = None
+            ids = [int(i) for i in s.get("item_ids") or [] if str(i).isdigit()]
+            if ids:
+                q = f"SELECT id, url, title, body FROM items WHERE id IN ({','.join('?' * len(ids))})"
+                for r in conn.execute(q, ids).fetchall():
+                    if _rf_norm(r[1] or "") == s["norm"]:
+                        row = r
+                        break
+            if row is None:
+                row = conn.execute("SELECT id, url, title, body FROM items WHERE url = ? ORDER BY id DESC LIMIT 1",
+                                   (s["url"],)).fetchone()
+            if row is not None:
+                found.append({"item_id": row[0], "url": s["url"], "from_title": s.get("from_title") or "",
+                              "_text": f"{row[2] or ''}\n\n{(row[3] or '')[:1500]}".strip(),
+                              "_prior": s.get("repeat_of_text") or ""})
+        except Exception as ex:  # noqa: BLE001
+            logger.warning(f"stranded source {s.get('url')!r} not resolved: {ex}")
+    if not found or embed_fn is None:
+        return []
+    try:
+        embs = embed_fn([f["_text"] for f in found] + [f["_prior"] for f in found])
+        n = len(found)
+        out = []
+        for k, f in enumerate(found):
+            cos = round(float(embs[k] @ embs[n + k]), 3)
+            if cos < STRANDED_MAX_COS:
+                out.append({"item_id": f["item_id"], "url": f["url"], "from_title": f["from_title"], "cos": cos})
+        return out
+    except Exception as ex:  # noqa: BLE001
+        logger.warning(f"stranded sources not carried (embedding failed): {ex}")
+        return []
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Pulse v4b runner: v1 themes + attached clusters")
     p.add_argument("--db", default=DEFAULT_DB)
@@ -1845,6 +1895,15 @@ def main() -> None:
           f"new-figures exception; prior editions from {(repeat_log.get('prior') or {}).get('source')}")
     for r in repeat_removed:
         print(f"  REPEAT dropped {r.get('title', '')[:70]!r}: {r['_deleted_reason'][:110]}")
+    # Articles cited only by removed entries stay eligible: the next synthesis adds them to its pool
+    # (owner, 9 Dec 2026; see repeat_filter.stranded_sources and synthesize._carried_over_items).
+    from analysis.repeat_filter import _embed as _rf_embed
+    stranded = resolve_stranded_items(conn, repeat_log.get("stranded") or [],
+                                      embed_fn=lambda texts: _rf_embed(texts, oai))
+    counts["stranded_sources"] = len(stranded)
+    for s in stranded:
+        print(f"  STRANDED source kept eligible: item {s['item_id']} {s['url'][:90]} "
+              f"(from {s['from_title'][:50]!r}, cos {s['cos']})")
     mark("repeat_filter", t0)
 
     # 7. Rank (v4 formula)
@@ -1965,6 +2024,7 @@ def main() -> None:
     v4b["_v4b_meta"] = v4b.pop("_v4_meta")
     v4b["_own_posts"] = load_own_posts(conn)   # owner's most-liked X posts, last 5 days
     v4b["_deleted_entries"] = repeat_removed   # repeats of the last 5 editions; the editor lists them for restoring
+    v4b["_stranded_sources"] = stranded        # articles only those repeats cited; carried into the next pool
 
     print(f"\n=== v4b counts: {json.dumps(counts, indent=2)} ===")
     print(f"=== v4b timings (s): {json.dumps(timings)} ===")

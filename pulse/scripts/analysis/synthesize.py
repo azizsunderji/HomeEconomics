@@ -14,7 +14,7 @@ import re
 import sqlite3
 import time
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from typing import Optional
 from urllib.parse import urlparse
@@ -635,6 +635,50 @@ def _format_institutional_emails(items: list[dict]) -> str:
 
 
 # ── URL validation ────────────────────────────────────────────────────────────
+
+CARRY_OVER_DAYS = 4      # a stranded article stays in the pool this long (covers a weekend)
+CARRY_OVER_MAX = 10
+
+
+def _carried_over_items(conn: sqlite3.Connection, pool_ids: set) -> list[dict]:
+    """Articles that a recent production run cited only inside an entry the repeat filter removed
+    (`_stranded_sources` on daily_v4b_attach briefings, written by v4b_runner), returned as full item rows for
+    today's pool. Owner, 9 Dec 2026: the NYT's "Can A.I. Help Houses Go Up Faster?" was cited only at the end of a
+    repeated data-center theme, was removed with it, and had aged out of the pool by the next run. An article is
+    skipped once a later production run cites it in a kept entry, and after CARRY_OVER_DAYS. Never raises."""
+    try:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=CARRY_OVER_DAYS)).isoformat()
+        rows = conn.execute(
+            "SELECT id, created_at, content_json FROM briefings WHERE briefing_type = 'daily_v4b_attach' "
+            "AND created_at >= ? ORDER BY id", (cutoff,)).fetchall()
+        wanted: dict[int, dict] = {}
+        for r in rows:
+            try:
+                obj = json.loads(r[2])
+            except ValueError:
+                continue
+            cited = "\n".join(str(e.get("summary") or "") for e in obj.get("entries") or [] if isinstance(e, dict))
+            for iid, s in list(wanted.items()):        # cited by a later run's kept entry: no longer stranded
+                if s["url"] and s["url"] in cited:
+                    del wanted[iid]
+            for s in obj.get("_stranded_sources") or []:
+                if isinstance(s, dict) and s.get("item_id") is not None:
+                    wanted.setdefault(int(s["item_id"]), s)
+        ids = [i for i in wanted if i not in pool_ids]
+        if not ids:
+            return []
+        items = [dict(r) for r in conn.execute(
+            f"SELECT * FROM items WHERE classified_at IS NOT NULL AND id IN ({','.join('?' * len(ids))}) "
+            f"ORDER BY relevance_score DESC LIMIT {CARRY_OVER_MAX}", ids)]
+        for i in items:
+            i["_carried_over"] = True
+        logger.info(f"carried over {len(items)} stranded article(s) from repeat-filtered themes: "
+                    + "; ".join((i.get('title') or '')[:60] for i in items))
+        return items
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"carry-over of stranded articles skipped: {e}")
+        return []
+
 
 def _get_known_urls(conn: sqlite3.Connection, hours: int = 48) -> set[str]:
     """Get all URLs from recently collected items.
@@ -2055,6 +2099,8 @@ def _validate_briefing_urls(briefing: dict, conn: sqlite3.Connection) -> dict:
     table for dashboard visibility.
     """
     known_urls = _get_known_urls(conn)
+    # carried-over items can be older than the 48h window; their URLs are known corpus URLs
+    known_urls |= {c["url"] for c in briefing.get("_carried_over") or [] if c.get("url")}
     audit = {
         "verified": 0,
         "corrected": 0,
@@ -2838,6 +2884,9 @@ def generate_daily_briefing(
     window = corpus_lookback_hours()
     logger.info(f"Corpus window for today's pool: {window}h")
     all_items = get_items_since(conn, hours=window, min_relevance=0)
+    # Articles cited only by a theme the repeat filter removed stay eligible (owner, 9 Dec 2026).
+    carried_over = _carried_over_items(conn, {i["id"] for i in all_items})
+    all_items += carried_over
 
     # Unwrap Substack tracking-redirect URLs to the underlying article
     # URLs. Without this, citations point to .../substack.com/redirect/...
@@ -3316,6 +3365,8 @@ Generate the daily briefing JSON. LEAD WITH CONVERSATION — what are people deb
         briefing = _autolink_bare_handles(briefing, conn)
 
         # Validate all URLs against the database
+        briefing["_carried_over"] = [{"item_id": i["id"], "url": i.get("url") or "", "title": i.get("title") or ""}
+                                     for i in carried_over]
         briefing = _validate_briefing_urls(briefing, conn)
 
         # Inject the human-readable source breakdown
