@@ -40,6 +40,8 @@ Public entry point:
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import json
 import logging
 import re
@@ -1303,15 +1305,13 @@ def _body_links(text: str, narrow: bool = True) -> str:
     the reporting verb (see _narrow_link_anchors), unless narrow=False (a pull
     quote's attribution: the link sits on the speaker's name; owner, 20 Oct 2026)."""
     text = str(text)
-    _url_re = _MD_URL_RE
-    # the only URL narrowing may remove: an @handle's own profile link that
-    # sits directly before another link (the account is never linked)
-    allowed_loss = set(re.findall(rf"\[@[A-Za-z0-9_]+\]\((https?://[^)\s]+){_MD_TITLE}\)(?=\s*\[)", text))
-    narrowed = _name_platforms(_narrow_link_anchors(text)) if narrow else text
-    lost = [u for u in _url_re.findall(text) if u not in narrowed and u not in allowed_loss]
-    if lost:
-        logger.warning(f"link narrowing would lose {len(lost)} URL(s); using original links: {lost[:2]}")
-        narrowed = _name_platforms(text)
+    mode = _REWRITES.get()
+    if not narrow or mode == "none":
+        narrowed = text                       # the draft as written (owner, 9 Dec 2026)
+    elif mode == "all":
+        narrowed = _style_links_md(text)
+    else:
+        narrowed = _narrow_only(text, mode)   # older draft: pipeline links only
     html = _md_links(narrowed)
     # Restyle every anchor; keep the data-free="1" flag (a link the owner
     # wants live in the free edition) so variants.make_free_variant can see it.
@@ -1359,12 +1359,103 @@ _ABBREV = {
 }
 
 
+
+# ── when house-style rewrites run (owner, 9 Dec 2026) ─────────────────────────
+# "Once you've generated the draft, you should not be applying these other rules. Because I'm making edits, and you
+# should not supersede those." The rewrites (link narrowing, 'On X, ' insertion, sentence-start capitals, the title's
+# first capital) run once, when the draft is built (apply_house_style_md, called by editor/ingest.py). Rendering then
+# shows the draft as written. _REWRITES is the mode for the briefing being rendered:
+#   "all"      a raw pipeline briefing (shadow sends, previews of a stored brief): the old behaviour
+#   "none"     a draft styled at ingest (_house_style_done): no rewrites
+#   frozenset  a draft ingested before this change: only these markdown links (unchanged since the pipeline's
+#              version 1) are narrowed; nothing else is rewritten
+_REWRITES = contextvars.ContextVar("noon_render_rewrites", default="all")
+
+
+def rewrite_mode(briefing: dict):
+    if briefing.get("_house_style_done"):
+        return "none"
+    if briefing.get("_pipeline_links") is not None:
+        return frozenset(briefing["_pipeline_links"])
+    return "all"
+
+
+@contextlib.contextmanager
+def rewrites_for(briefing: dict):
+    tok = _REWRITES.set(rewrite_mode(briefing))
+    try:
+        yield
+    finally:
+        _REWRITES.reset(tok)
+
+
+def _cap_title(title: str) -> str:
+    title = (title or "").strip()
+    return title[:1].upper() + title[1:] if _REWRITES.get() == "all" else title
+
+
+_MD_LINK_FULL_RE = re.compile(r"(?<!!)\[(?:[^\[\]]|\[[^\]]*\])+\]\([^)]+\)")
+
+
+def md_link_strings(md: str) -> list[str]:
+    """Every markdown link in md, as written ('[anchor](url "title")'); images excluded."""
+    return _MD_LINK_FULL_RE.findall(str(md or ""))
+
+
+def _style_links_md(text: str) -> str:
+    """Link narrowing + platform naming on markdown, never losing a URL (the old _body_links step)."""
+    allowed_loss = set(re.findall(rf"\[@[A-Za-z0-9_]+\]\((https?://[^)\s]+){_MD_TITLE}\)(?=\s*\[)", text))
+    narrowed = _name_platforms(_narrow_link_anchors(text))
+    lost = [u for u in _MD_URL_RE.findall(text) if u not in narrowed and u not in allowed_loss]
+    if lost:
+        logger.warning(f"link narrowing would lose {len(lost)} URL(s); using original links: {lost[:2]}")
+        narrowed = _name_platforms(text)
+    return narrowed
+
+
+def _narrow_only(text: str, allowed: frozenset) -> str:
+    """Narrow only the links in `allowed` (pipeline links unchanged since version 1); every other link is hidden
+    behind a placeholder while narrowing runs, so it cannot move. No platform naming."""
+    hidden: list[str] = []
+
+    def _hide(m: re.Match) -> str:
+        if m.group(0) in allowed:
+            return m.group(0)
+        hidden.append(m.group(0))
+        return f"\x00{len(hidden) - 1}\x00"
+
+    masked = _MD_LINK_FULL_RE.sub(_hide, text)
+    narrowed = _narrow_link_anchors(masked)
+    if [u for u in _MD_URL_RE.findall(masked) if u not in narrowed]:
+        narrowed = masked
+    return re.sub(r"\x00(\d+)\x00", lambda m: hidden[int(m.group(1))], narrowed)
+
+
+_ATTRIB_LINE_RE = re.compile(r"(?m)^--\s.*$")
+
+
+def apply_house_style_md(md: str) -> str:
+    """The render-time house style, applied once to a theme's markdown when the draft is built: sentence-start
+    capitals, then link narrowing and platform naming. Images and pull-quote attribution lines are left alone
+    (rendering never styled them either)."""
+    md = str(md or "")
+    keep: list[str] = []
+
+    def _protect(m: re.Match) -> str:
+        keep.append(m.group(0))
+        return f"\x01{len(keep) - 1}\x01"
+
+    masked = _ATTRIB_LINE_RE.sub(_protect, _MD_IMAGE_RE.sub(_protect, md))
+    styled = _style_links_md(_fix_sentence_starts(masked))
+    return re.sub(r"\x01(\d+)\x01", lambda m: keep[int(m.group(1))], styled)
+
+
 def _fix_sentence_starts(text: str) -> str:
     """Capitalise a lowercase word that begins a sentence: at the start of
     the text, after a paragraph break, or after '. ', '! ', '? ' when the
     preceding token is not a known abbreviation. Markdown links are left
     intact (the word inside '[' is handled like any other word)."""
-    if not text:
+    if not text or _REWRITES.get() != "all":
         return text
 
     def _cap_first(seg: str) -> str:
@@ -1465,6 +1556,11 @@ def _split_entries(entries: list[dict], tier: str) -> tuple[list[dict], list[dic
 # ── Main renderer ───────────────────────────────────────────────────────
 
 def render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, int]:
+    with rewrites_for(briefing):
+        return _render_lunch_html(briefing, tier)
+
+
+def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, int]:
     """Render a v4b briefing as the Housing at Noon email.
 
     Returns (html, top_entry_title, entry_count) where entry_count is the
@@ -1603,8 +1699,7 @@ def render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, 
         parts.append(_spacer(SECTION_GAP))
         for i, e in enumerate(listed, start=1):
             num = e.get("rank") if isinstance(e.get("rank"), int) else i
-            title = (e.get("title") or "").strip()
-            title = title[:1].upper() + title[1:]
+            title = _cap_title(e.get("title") or "")
             tag = premium_tag if id(e) in premium_ids else ""
             if id(e) in locked_ids:
                 pad_bottom = 0 if i == len(listed) else 40

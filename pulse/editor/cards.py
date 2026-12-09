@@ -193,19 +193,22 @@ def free_themes(draft: dict) -> list[dict]:
     visible text (links reduced to their anchor words, paragraphs separated by a blank
     line); `md` is the summary markdown."""
     from delivery import email_lunch as el
+    from render import with_pipeline_links
+    draft = with_pipeline_links(draft)   # older drafts: narrow pipeline links only (owner, 9 Dec 2026)
     entries = [e for e in (draft.get("entries") or []) if isinstance(e, dict)]
     entries.sort(key=lambda e: (e.get("rank") is None, e.get("rank", 10**6)))
     shown, _withheld = el._split_entries(entries, "free")
     out = []
     for i, e in enumerate(shown, start=1):
         num = e.get("rank") if isinstance(e.get("rank"), int) else i
-        title = (e.get("title") or "").strip()
-        title = title[:1].upper() + title[1:]
+        with el.rewrites_for(draft):         # the draft as written (owner, 9 Dec 2026)
+            title = el._cap_title(e.get("title") or "")
         # context boxes are background, not the theme: left out of the card text (14 Oct 2026).
         # pull quotes are part of the theme: kept as a sentence in quotation marks followed by
         # the attribution (owner, 20 Oct 2026)
         md = el._quotes_as_text(el._strip_context(_no_images(e.get("summary") or ""))).strip()
-        body = el._body_links(el._fix_sentence_starts(md))
+        with el.rewrites_for(draft):
+            body = el._body_links(el._fix_sentence_starts(md))
         paras = []
         for p in re.split(r"(?:<br\s*/?>\s*){2,}", body):
             t = _html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", " ", p)))

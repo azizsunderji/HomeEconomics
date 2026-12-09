@@ -194,6 +194,13 @@ def list_recent(limit: int = 14) -> list[dict]:
     return [_row_to_dict(r, with_json=False) for r in rows]
 
 
+def get_version(date: str, version: int) -> dict | None:
+    """The stored JSON of one version of a draft (version 1 = the pipeline's draft), or None."""
+    with connect() as conn:
+        r = conn.execute("SELECT json FROM draft_versions WHERE date = ? AND version = ?", (date, version)).fetchone()
+    return json.loads(r["json"]) if r else None
+
+
 def versions(date: str) -> list[dict]:
     with connect() as conn:
         rows = conn.execute(

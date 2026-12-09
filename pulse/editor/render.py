@@ -56,10 +56,28 @@ def _restore_own_links(html: str, keep: dict) -> str:
     return html
 
 
+def with_pipeline_links(draft: dict) -> dict:
+    """A draft ingested before 9 Dec 2026 has no _house_style_done: give it _pipeline_links (the links of the
+    pipeline's version 1), so rendering narrows only those and leaves every link the owner wrote or moved alone."""
+    if draft.get("_house_style_done") or draft.get("_pipeline_links") is not None or not draft.get("date"):
+        return draft
+    import drafts
+    from delivery.email_lunch import md_link_strings
+    links: list[str] = []
+    try:
+        v1 = drafts.get_version(draft["date"], 1)
+        for e in (v1 or {}).get("entries") or []:
+            links += md_link_strings(e.get("summary") or "")
+        links += md_link_strings(((v1 or {}).get("paper_of_the_day") or {}).get("summary") or "")
+    except Exception:  # noqa: BLE001
+        links = []
+    return dict(draft, _pipeline_links=links)
+
+
 def render_variants(draft: dict) -> tuple[str, str, str]:
     """(premium_html, free_html, top_title) — same steps as the runner."""
     import auth
-    draft = dict(draft, _web_key=auth.web_token())  # premium "Read on the web" link
+    draft = dict(with_pipeline_links(draft), _web_key=auth.web_token())  # premium "Read on the web" link
     premium_html, top, _n = render_lunch_html(draft, tier="premium")
     premium_html = scrub_archive_links(premium_html)
     free_raw, _t, _n2 = render_lunch_html(draft, tier="free")
@@ -74,7 +92,7 @@ def render_social(draft: dict) -> str:
     with sign-up copy, walled links pointing at the sign-up page rather
     than the upgrade wall. Same protect/restore of own-domain links as
     the free email; no web key (the social edition never unlocks premium)."""
-    raw, _t, _n = render_lunch_html(draft, tier="social")
+    raw, _t, _n = render_lunch_html(with_pipeline_links(draft), tier="social")
     raw = scrub_archive_links(raw)
     protected, keep = _protect_own_links(raw, _own_post_urls(draft))
     return _restore_own_links(make_free_variant(protected, wall_url=SIGNUP_URL), keep)

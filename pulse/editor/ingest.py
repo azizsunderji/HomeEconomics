@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 import paths
 import drafts
-from delivery.email_lunch import FREE_ENTRY_COUNT, _intro_text
+from delivery.email_lunch import FREE_ENTRY_COUNT, _intro_text, apply_house_style_md, _fix_sentence_starts
 from delivery.own_posts import load_own_posts
 from own_posts_apify import fetch_own_linkedin_posts, fetch_own_posts
 from links import clean_draft
@@ -132,7 +132,25 @@ def build_draft(brief: dict, date: str) -> dict:
     draft["date"] = date
     if not (isinstance(draft.get("intro"), str) and draft["intro"].strip()):
         draft["intro"] = _intro_text(brief, entries)[0]
+    apply_house_style(draft)
     return draft
+
+
+def apply_house_style(draft: dict) -> None:
+    """House style, applied once when the draft is built (owner, 9 Dec 2026: "once you've generated the draft,
+    you should not be applying these other rules"). Rendering a draft with _house_style_done shows it as written."""
+    for e in draft.get("entries") or []:
+        if isinstance(e, dict):
+            t = (e.get("title") or "").strip()
+            e["title"] = t[:1].upper() + t[1:]
+            if isinstance(e.get("summary"), str):
+                e["summary"] = apply_house_style_md(e["summary"])
+    p = draft.get("paper_of_the_day")
+    if isinstance(p, dict) and isinstance(p.get("summary"), str):
+        p["summary"] = apply_house_style_md(p["summary"])
+    if isinstance(draft.get("intro"), str):
+        draft["intro"] = _fix_sentence_starts(draft["intro"])
+    draft["_house_style_done"] = True
 
 
 def ingest(date: str | None = None, replace: bool = False) -> dict | None:
