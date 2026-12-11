@@ -31,6 +31,7 @@ import argparse
 import asyncio
 import base64
 import html as _html
+import hashlib
 import json
 import os
 import re
@@ -297,7 +298,11 @@ def download_images(art: Article) -> dict[int, Path]:
     urls += [(im["n"], im["url"]) for im in art.images]
     for n, u in urls:
         ext = os.path.splitext(u.split("?")[0])[1] or ".jpg"
-        p = IMG_DIR / (re.sub(r"\W+", "_", os.path.splitext(u.split("/")[-1])[0]) + ext)
+        # The cache name includes a hash of the whole URL. Named by basename alone (until 11 Dec 2026), every own
+        # chart hosted as .../own/<slug>/1_hd.png shared one cache file, so the Atlanta map of 11 Dec was published
+        # on X and LinkedIn as the rent-or-own chart cached on 30 Nov.
+        p = IMG_DIR / (hashlib.sha1(u.encode()).hexdigest()[:10] + "_"
+                       + re.sub(r"\W+", "_", os.path.splitext(u.split("?")[0].split("/")[-1])[0]) + ext)
         if not p.exists():
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             p.write_bytes(urllib.request.urlopen(req, timeout=60).read())
