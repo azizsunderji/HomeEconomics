@@ -322,6 +322,8 @@ class Panel:
     end_room: int = 0             # px reserved right of the data for end labels
     show_key: bool = True
     ref: float | None = None      # a reference level drawn as a dark line (e.g. 50 on a diffusion index)
+    ref_label: str | None = None  # names the reference line; the line is then drawn over the data (owner, 11 Dec
+                                  # 2026: the Fed's target on the CPI chart)
     sparse: bool = False          # label every other gridline when there are 5+ (owner, 28 Oct 2026: fewer labels,
                                   # same gridlines)
     clip: tuple | None = None     # (lo, hi): cut y axis. Values beyond are drawn to the cut and an Economist-style
@@ -497,6 +499,18 @@ def draw_panel(o: list, p: Panel, x0: float, x1: float, top: float, bot: float) 
                          f'fill-opacity="{SHADE_OPACITY}" stroke="none"/>')
             o.append(f'<path d="{d}" fill="none" stroke="{ln.color}" stroke-width="{ln.width * LINE_SCALE:.2f}" '
                      f'stroke-linejoin="round" stroke-linecap="round" style="mix-blend-mode:multiply"/>')
+    if p.ref is not None and p.ref_label:
+        o.append(f'<line x1="{px0:.1f}" y1="{Y(p.ref):.1f}" x2="{x1:.1f}" y2="{Y(p.ref):.1f}" stroke="{INK}" '
+                 f'stroke-width="1.6"/>')
+        # label at the plot's left, lifted clear of any data under it; a thin leader ties it back to the line
+        lw = _tw(p.ref_label, 20, 500)
+        under = [v for ln in p.lines for t, v in ln.s.items() if X(_xdec(t)) <= px0 + lw + 8]
+        vmax = max(under + [p.ref])
+        yb = Y(vmax) - 12
+        if vmax > p.ref:
+            o.append(f'<line x1="{px0 + 5:.1f}" y1="{yb + 7:.1f}" x2="{px0 + 5:.1f}" y2="{Y(p.ref):.1f}" '
+                     f'stroke="{INK}" stroke-width="1"/>')
+        o.append(_halo(px0, yb, p.ref_label, 20, 500, INK))
     for yv in (breaks if p.clip else []):
         o.append(f'<rect x="{px0 - 2:.1f}" y="{yv - 4:.1f}" width="14" height="8" fill="{BG}"/>')
         for dx in (0.0, 6.0):
@@ -1194,20 +1208,29 @@ def b_payrolls():
 
 
 def b_cpi_shelter():
-    """One row of two panels (the pending-sales layout): rent's change from a year earlier, and its change from the
-    previous month. All items and owners' equivalent rent are in the caption, not on the chart."""
+    """One row of two panels: all-items CPI's change from a year earlier with the Fed's 2% target marked, and rent's
+    change from a year earlier. Owner, 11 Dec 2026: "Put fed target for CPI in theme two in chart and text"; the
+    target only applies to overall inflation, so the all-items panel replaced rent's change from the previous month.
+    Owners' equivalent rent is in the caption, not on the chart."""
     hd, rent, oer = fred("CPIAUCSL"), fred("CUSR0000SEHA"), fred("CUSR0000SEHC")
     t = hd.index[-1]
     yh, yr, yo = yoy(hd), yoy(rent), yoy(oer)
-    rows = [Row([Panel(_bars(yr, "2016-01"), "Rent, change from a year earlier", ysuffix="%", zero=True, show_key=False),
-                 Panel(_bars(pchg(rent), "2023-01"), "Rent, change from the previous month", ysuffix="%", zero=True,
+    rows = [Row([Panel(_bars(yh, "2016-01"), "All items, change from a year earlier", ysuffix="%", zero=True,
+                       show_key=False, ref=FED_TARGET, ref_label="Fed target, 2%"),
+                 Panel(_bars(yr, "2016-01"), "Rent, change from a year earlier", ysuffix="%", zero=True,
                        show_key=False)], ROW_ONE)]
-    title = f"CPI rent {_verb(cur(yr, rent))} {abs(cur(yr, rent)):.1f}% over the year to {MONTHS[t.month - 1]}"
-    cap = (f"In {month_year(t)} rent of primary residence was {_signed(cur(yr, rent))} from a year earlier, "
-           f"owners' equivalent rent {_signed(cur(yo, oer))} and "
-           f"all items {_signed(cur(yh, hd))}.")
-    src = "Source: Bureau of Labor Statistics, via FRED. Seasonally adjusted."
+    h = cur(yh, hd)
+    side = "above" if round(h, 1) > FED_TARGET else ("below" if round(h, 1) < FED_TARGET else "at")
+    title = f"CPI inflation was {h:.1f}% in {MONTHS[t.month - 1]}, {side} the Fed's 2% target"
+    cap = (f"In {month_year(t)} all items were {_signed(h)} from a year earlier, against the Federal Reserve's 2% "
+           f"inflation target; rent of primary residence was {_signed(cur(yr, rent))} and owners' equivalent rent "
+           f"{_signed(cur(yo, oer))}.")
+    src = ("Source: Bureau of Labor Statistics, via FRED. Seasonally adjusted. The Fed's 2% target is defined on "
+           "the PCE price index.")
     return rows, None, 0, t, title, cap, src
+
+
+FED_TARGET = 2.0
 
 
 def b_mortgage_rates():
