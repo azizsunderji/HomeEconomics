@@ -1,7 +1,86 @@
 {
- "generated_at": "2026-12-06T09:00:39+00:00",
+ "generated_at": "2026-12-13T09:00:50+00:00",
  "note": "Owner's own publications for callbacks (pulse/editor/own_publications.py). Charts are hosted on noon.homeeconomics.us.",
  "posts": [
+  {
+   "slug": "waymos-future-is-in-the-sunbelt",
+   "url": "https://homeeconomics.substack.com/p/waymos-future-is-in-the-sunbelt",
+   "title": "Waymo’s Future Is in the Sunbelt",
+   "date": "2026-12-09",
+   "audience": "paid",
+   "summary": "The post asks whether driverless cars will succeed in US cities. Data shows sprawling Sunbelt cities like Dallas and Phoenix have jobs dispersed far from downtown (78% of Dallas jobs are 10+ miles away versus 51% in New York), leading to longer commutes by car (26 minutes in Houston versus 16 in New York). Traditional transit fails in these dispersed cities, making autonomous vehicles potentially more viable where door-to-door service on-demand is needed.",
+   "text": "This post is for paying subscribers. It is about sprawl and commute times, and how compact, dense cities like New York compare with spread-out ones like Dallas.\n\nI spotted a Waymo in Manhattan the other day. It wasn’t carrying passengers; the service is still not authorized to operate here. Nobody seems to care, though: we all take the subway and trains to work. Even if we complain, these old, relatively dense cities are well served by the hub-and-spoke model of transport that whisks passengers from the outskirts of the city into the center. Here for example is the distribution of jobs around New York City—jobs are overwhelmingly concentrated in Manhattan (see an interactive version of this map here):\n\nInstead, I think it’s really in the sprawling Sunbelt cities—like Phoenix, Houston, Dallas, and Atlanta—where the driverless car will triumph.\n\nThese cities are much less dense, and jobs and people are far more dispersed across the suburbs than in older cities. In some, like Dallas, it’s now hard to distinguish exurb from suburb from city: Dallas blends into other substantial cities in almost every direction (especially Arlington and Fort Worth, to the west):\n\nIn these places, the transport model of old cities doesn’t work: there is no central area to pull commuters into—a far larger share of people are traveling from one suburb to another. Notice the Dallas map is twice as zoomed out as the New York one (the scale bar is shown in the bottom left of each): I had to zoom out tha",
+   "charts": [
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/waymos-future-is-in-the-sunbelt/1.png",
+     "caption": "Jobs, New York metro area. Where people work, 2023.",
+     "context": "I spotted a Waymo in Manhattan the other day. It wasn’t carrying passengers; the service is still not authorized to operate here. Nobody seems to care, though: we all take the subway and trains to work. Even if we complain, these old, relat",
+     "chart_kind": "static",
+     "last_period": "2023",
+     "last_period_date": "2023-12-31",
+     "update_frequency": "annual",
+     "sources": [
+      "Census Bureau LEHD LODES"
+     ],
+     "description": "Dot-density map of job locations across the New York metro area in 2023, with each dot representing 75 jobs placed randomly within census blocks.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/waymos-future-is-in-the-sunbelt/2.png",
+     "caption": "Jobs, Dallas metro area showing where people work in 2023",
+     "context": "These cities are much less dense, and jobs and people are far more dispersed across the suburbs than in older cities. In some, like Dallas, it’s now hard to distinguish exurb from suburb from city: Dallas blends into other substantial citie",
+     "chart_kind": "static",
+     "last_period": "2023",
+     "last_period_date": "2023-12-31",
+     "update_frequency": "annual",
+     "sources": [
+      "Census Bureau LEHD LODES"
+     ],
+     "description": "Dot-density map of job locations across the Dallas–Fort Worth metro area in 2023, with each dot representing 75 jobs.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/waymos-future-is-in-the-sunbelt/3.png",
+     "caption": "Share of metro area jobs by distance from downtown, 2023",
+     "context": "We can be more precise about the dispersion of jobs in and around Sunbelt cities. The chart below shows the share of each metro’s jobs by distance to downtown. 78% of jobs in the Dallas metro area are more than 10 miles from downtown Dallas",
+     "chart_kind": "static",
+     "last_period": "2023",
+     "last_period_date": "2023-12-31",
+     "update_frequency": "annual",
+     "sources": [
+      "Census Bureau, LEHD LODES 2023"
+     ],
+     "description": "Bar chart ranking 20 US metros by share of jobs located within 3 miles, 3 to 10 miles, and over 10 miles from downtown in 2023.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/waymos-future-is-in-the-sunbelt/4.png",
+     "caption": "Where jobs are scattered, workers drive for longer commutes to work, 2024",
+     "context": "This dispersion shows up in how much time people spend behind the wheel. The chart below compares, for 31 large metros, the share of jobs more than 10 miles from downtown with the average time a worker spends driving to work each way (peopl",
+     "chart_kind": "static",
+     "last_period": "2024",
+     "last_period_date": "2024-12-31",
+     "update_frequency": "annual",
+     "sources": [
+      "Census Bureau (American Community Survey 2024 via IPUMS; LODES 2023)"
+     ],
+     "description": "Scatter plot of US metros showing the share of jobs over 10 miles from downtown against average one-way driving commute minutes, 2024, Sunbelt highlighted.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    }
+   ]
+  },
   {
    "slug": "why-im-not-running-black-friday-sales",
    "url": "https://homeeconomics.substack.com/p/why-im-not-running-black-friday-sales",
@@ -470,9 +549,9 @@
       "FRED"
      ],
      "description": "Heatmap of annual average 10-year government bond yields for 18 OECD countries since 1990, colored by level and by position versus each country's history.",
-     "current_url": "https://noon.homeeconomics.us/images/own/3-reasons-higher-rates-arent-an-imminent/1_20261016_hd.png",
-     "refreshed_at": "2026-10-16T14:37:44+00:00",
-     "refresh_status": "stale-unrefreshable",
+     "current_url": "https://noon.homeeconomics.us/images/own/3-reasons-higher-rates-arent-an-imminent/1_20261207.png",
+     "refreshed_at": "2026-12-07T12:33:14+00:00",
+     "refresh_status": "refreshed",
      "replica_status": null
     }
    ]
@@ -1731,8 +1810,8 @@
       "ACS 1-Year WFH estimates"
      ],
      "description": "Scatter plot of US metros showing cumulative rent growth since 2019 versus share of workers working from home, with a negative trendline (r²=0.30).",
-     "current_url": "https://noon.homeeconomics.us/images/own/why-did-rents-soar-in-miami-and-stall/1_20261128.png",
-     "refreshed_at": "2026-11-28T12:03:35+00:00",
+     "current_url": "https://noon.homeeconomics.us/images/own/why-did-rents-soar-in-miami-and-stall/1_20261210.png",
+     "refreshed_at": "2026-12-10T11:44:51+00:00",
      "refresh_status": "refreshed",
      "replica_status": "approved"
     }
@@ -5147,9 +5226,9 @@
       "Author calculations"
      ],
      "description": "Scatter plot of metro-level 6-month change in rents versus 6-month change in home prices, highlighting New York City as an outlier with soaring rents.",
-     "current_url": null,
-     "refreshed_at": null,
-     "refresh_status": null,
+     "current_url": "https://noon.homeeconomics.us/images/own/runaway-rents-in-big-american-cities/3_20261211.png",
+     "refreshed_at": "2026-12-11T11:47:21+00:00",
+     "refresh_status": "refreshed",
      "replica_status": "approved"
     },
     {
@@ -8514,7 +8593,7 @@
      "description": "Quarterly average per-home unrealized gain (or loss) from holding below-market fixed-rate mortgages, 2018 to mid-2023, jumping to roughly $55-60k after 2022.",
      "current_url": null,
      "refreshed_at": null,
-     "refresh_status": null,
+     "refresh_status": "stale-unrefreshable",
      "replica_status": null
     },
     {
@@ -8669,7 +8748,7 @@
      "description": "Stacked area chart of the share of US homeowners who have lived in their home more or less than 10 years, 1960 to 2021.",
      "current_url": null,
      "refreshed_at": null,
-     "refresh_status": null,
+     "refresh_status": "stale-unrefreshable",
      "replica_status": null
     },
     {
@@ -9659,7 +9738,7 @@
      "description": "Year-over-year percent change in the FHFA House Price Index from the early 1990s to late 2022, showing the pandemic surge and recent slowdown to about 10%.",
      "current_url": null,
      "refreshed_at": null,
-     "refresh_status": null,
+     "refresh_status": "stale-unrefreshable",
      "replica_status": null
     }
    ]
