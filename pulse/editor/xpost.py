@@ -58,7 +58,10 @@ XPOST_DIR = Path(os.environ.get("NOON_XPOST_DIR", str(Path.home() / "work" / "no
 STATE_PATH = XPOST_DIR / "state.json"
 LOCK_PATH = XPOST_DIR / ".lock"
 COMPOSE_URL = "https://x.com/compose/post"
-CTA = "Free edition daily at noon ET: https://www.homeeconomics.us/noon?utm_source=x&utm_medium=social"
+# Owner, 15 Dec 2026: link the latest edition (sign-up box on top) instead of the sign-up page; off until the flag is set.
+CTA = ("Today's edition, free: https://noon.homeeconomics.us/latest?src=x"
+       if os.environ.get("NOON_SOCIAL_LINK_LATEST", "").strip().lower() in ("1", "true", "on", "yes")
+       else "Free edition daily at noon ET: https://www.homeeconomics.us/noon?utm_source=x&utm_medium=social")
 LIMIT = 280
 RELOGIN = "not logged in: re-login at https://browser.homeeconomics.us"
 BLOCKING = ("posting", "posted", "unconfirmed")

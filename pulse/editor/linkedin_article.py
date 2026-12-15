@@ -46,7 +46,12 @@ from delivery.email_lunch import (  # noqa: E402
     FREE_ENTRY_COUNT, UPGRADE_URL, _locked_teaser, _split_blocks, _quote_parts,
 )
 
-SIGNUP_URL = "https://homeeconomics.us/noon"          # resolves (HTTP 200); the sign-up page in the app
+# Owner, 15 Dec 2026: social reposts should open the latest edition (which has the sign-up box on top) instead of
+# the sign-up page. Off until NOON_SOCIAL_LINK_LATEST is set. x_article.py reuses this module's article, so its links
+# carry the same address; set NOON_SOCIAL_SRC=x in that process to tag them as coming from X.
+SOCIAL_LINK_LATEST = os.environ.get("NOON_SOCIAL_LINK_LATEST", "").strip().lower() in ("1", "true", "on", "yes")
+SIGNUP_URL = (f"https://noon.homeeconomics.us/latest?src={os.environ.get('NOON_SOCIAL_SRC', 'linkedin')}" if SOCIAL_LINK_LATEST
+              else "https://homeeconomics.us/noon")   # resolves (HTTP 200); the sign-up page in the app
 TITLE_PREFIX = "Housing at Noon: "
 NEWSLETTER_URL = "https://www.linkedin.com/newsletters/home-economics-7100905873996165121/"
 STATE_PATH = Path(os.environ.get("NOON_LOG_DIR", str(Path.home() / "work" / "noon" / "logs"))).parent / "linkedin_drafts.json"

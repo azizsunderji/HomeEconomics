@@ -71,7 +71,7 @@ REPLY_TO = os.environ.get("NOON_REPLY_TO", paths.OWNER_EMAIL)
 def send_test(draft: dict, tier: str, to: str | None = None) -> bool:
     """One copy of the chosen tier to the owner, subject marked as a test."""
     to = to or paths.OWNER_EMAIL
-    premium_html, free_html, _ = render.render_variants(draft)  # no footer yet (preview adds one)
+    premium_html, free_html, _ = render.render_variants(dict(draft, _email_share=True))  # no footer yet (preview adds one)
     html = premium_html if tier == "premium" else free_html
     # Same footer as a subscriber copy (unsubscribe link for the recipient when
     # they are a subscriber, plus the postal address), so a test looks like the
@@ -106,8 +106,20 @@ def send_final(draft: dict) -> tuple[bool, str]:
     return ok, line
 
 
+def _share_token(sub: dict, html: str) -> str | None:
+    """The recipient's share token, only when the email carries share links (NOON_SHARE_LINKS on); never raises."""
+    if "__SHARE_TOKEN__" not in html or not sub.get("user_id"):
+        return None
+    try:
+        import web
+        return web.share_token_for(sub["user_id"])
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"share token unavailable: {e}")
+        return None
+
+
 def _build_messages(draft: dict, subscribers: list[dict]) -> tuple[list[dict], int, int]:
-    premium_html, free_html, _top = render.render_variants(draft)
+    premium_html, free_html, _top = render.render_variants(dict(draft, _email_share=True))  # share links only if NOON_SHARE_LINKS
     subject = render.subject(draft["date"])
     emails: list[dict] = []
     n_premium = n_free = 0
@@ -117,7 +129,8 @@ def _build_messages(draft: dict, subscribers: list[dict]) -> tuple[list[dict], i
         if sub.get("user_id") and not unsub_url:
             logger.warning(f"no unsubscribe URL for user {sub['user_id']} (PULSE_UNSUB_SECRET missing?)")
         msg = {"from": render.EMAIL_FROM, "to": [sub["email"]], "subject": subject, "reply_to": REPLY_TO,
-               "html": render.with_footer(premium_html if premium else free_html, unsub_url),
+               "html": render.with_footer(premium_html if premium else free_html, unsub_url,
+                                          share_token=_share_token(sub, premium_html if premium else free_html)),
                # tags come back on every Resend webhook event, so clicks.db can group by edition and tier
                "tags": [{"name": "edition", "value": draft["date"]},
                         {"name": "tier", "value": "premium" if premium else "free"}]}

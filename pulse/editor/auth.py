@@ -67,5 +67,15 @@ def web_token() -> str:
     return _sig("web:premium")[:24]
 
 
+def share_generic() -> str:
+    """Share token that names no one (a share started from the web pages, or a recipient we cannot identify)."""
+    return "g" + _sig("share:generic")[:12]
+
+
+def share_user(user_id: str) -> str:
+    """Opaque share token of one subscriber: an HMAC of the Clerk user id, never the email address."""
+    return "u" + _sig(f"share:{user_id}")[:15]
+
+
 def web_token_ok(token: str | None) -> bool:
     return bool(token) and secrets.compare_digest(token, web_token())

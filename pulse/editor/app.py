@@ -16,6 +16,9 @@ Routes
   GET  /preview/{date}?tier=       the exact HTML that would be sent
   GET  /api/drafts           recent days
   GET  /latest[?k=]        public: latest edition (free; premium with the emailed key)
+  GET  /archive, /e/<date>, /e/<date>/<n>-<slug>   public: every sent edition and each theme (web.py)
+  GET  /sharecard/<date>/<n>.png, /sitemap.xml, /robots.txt   public: link-preview image, sitemap, robots
+  POST /api/signup         public: the sign-up box on the web pages -> the site's subscribe endpoint
   GET  /latest.pdf          public: most recent edition as PDF (the social
                             version: free edition with sign-up copy)
   GET  /latest-premium.pdf  owner: most recent premium edition as PDF
@@ -157,18 +160,100 @@ def magic(d: str, k: str):
     return _set_cookie(RedirectResponse(f"/?d={d}", status_code=302))
 
 
+# ── public web pages (web.py; owner, 15 Dec 2026: archive online, shareable themes, sign-up on the page) ──
+
+def _visitor(request: Request) -> dict:
+    return {"ua": request.headers.get("user-agent"), "subscriber": request.cookies.get("noon_sub") == "1"}
+
+
+def _page(html: str, private: bool = False) -> HTMLResponse:
+    return HTMLResponse(html, headers={"Cache-Control": "no-store" if private else "public, max-age=300"})
+
+
 @app.get("/latest", response_class=HTMLResponse)
-def latest(k: str | None = None):
-    """Public 'Read on the web' page: the latest edition. Free unless the
-    premium key from a premium email is present."""
-    row = drafts.latest_sent()
+def latest(request: Request, k: str | None = None, s: str | None = None, src: str | None = None):
+    """Public 'Read on the web' page: the latest sent edition. Free unless the premium key from a premium email is
+    present. Sign-up box on top for anyone who is not a subscriber."""
+    import web
+    dates = web.sent_dates()
+    row = web.sent_row(dates[0]) if dates else None
     if row is None:
         raise HTTPException(status_code=404, detail="no edition yet")
-    tier = "premium" if auth.web_token_ok(k) else "free"
-    html = render.preview(row["json"], tier)
-    # Web page, not email: every link opens in a new tab so the edition stays put.
-    html = html.replace("<head>", '<head>\n<base target="_blank">', 1)
-    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+    v = _visitor(request); key_ok = auth.web_token_ok(k)
+    web.log_view("latest", row["date"], None, src, s if web.share_token_ok(s) else None, key_ok, v["ua"])
+    return _page(web.edition_page(row, latest=True, key_ok=key_ok, share_tok=s, src=src, subscriber=v["subscriber"]),
+                 private=bool(k or s or v["subscriber"]))
+
+
+@app.get("/archive", response_class=HTMLResponse)
+def archive(request: Request, src: str | None = None):
+    import web
+    v = _visitor(request)
+    web.log_view("archive", "", None, src, None, False, v["ua"])
+    return _page(web.archive_page(src, v["subscriber"]), private=v["subscriber"])
+
+
+@app.get("/e/{date}", response_class=HTMLResponse)
+def edition(request: Request, date: str, k: str | None = None, s: str | None = None, src: str | None = None):
+    import web
+    row = web.sent_row(date)
+    if row is None:
+        raise HTTPException(status_code=404, detail="no such edition")
+    v = _visitor(request); key_ok = auth.web_token_ok(k)
+    web.log_view("edition", date, None, src, s if web.share_token_ok(s) else None, key_ok, v["ua"])
+    return _page(web.edition_page(row, latest=False, key_ok=key_ok, share_tok=s, src=src, subscriber=v["subscriber"]),
+                 private=bool(k or s or v["subscriber"]))
+
+
+@app.get("/e/{date}/{slug}", response_class=HTMLResponse)
+def theme(request: Request, date: str, slug: str, k: str | None = None, s: str | None = None, src: str | None = None,
+          share: str | None = None):
+    import web
+    row = web.sent_row(date)
+    m = re.match(r"^(\d{1,2})(?:-|$)", slug)
+    if row is None or not m:
+        raise HTTPException(status_code=404, detail="no such theme")
+    t = next((t for t in web.themes(row["json"]) if t["n"] == int(m.group(1))), None)
+    if t is None:
+        raise HTTPException(status_code=404, detail="no such theme")
+    if slug != f"{t['n']}-{t['slug']}":          # an old or shortened address: send it to the permanent one
+        q = request.url.query
+        return RedirectResponse(t["path"] + (f"?{q}" if q else ""), status_code=301)
+    v = _visitor(request); key_ok = auth.web_token_ok(k); s_ok = web.share_token_ok(s)
+    full, _live = web.access(t, s_ok, key_ok)
+    web.log_view("share-open" if share else "theme", date, t["n"], src, s if s_ok else None, full, v["ua"])
+    return _page(web.theme_page(row, t, share_tok=s, key_ok=key_ok, share_mode=bool(share), src=src, subscriber=v["subscriber"]),
+                 private=bool(k or s or share or v["subscriber"]))
+
+
+@app.get("/sharecard/{date}/{n}.png")
+def sharecard(date: str, n: int):
+    import web
+    f = web.card_for(date, n)
+    if f is None:
+        raise HTTPException(status_code=404, detail="no such card")
+    return FileResponse(str(f), media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    import web
+    return Response(web.sitemap_xml(), media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/robots.txt")
+def robots():
+    import web
+    return Response(web.ROBOTS, media_type="text/plain", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.post("/api/signup")
+def web_signup(request: Request, body: dict[str, Any] = Body(...)):
+    """Public: the sign-up box on the web pages. Hands the address to the site's own subscribe endpoint."""
+    import web
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "") or "unknown").split(",")[0].strip()
+    code, out = web.signup(str(body.get("email") or ""), str(body.get("website") or ""), body.get("source"), body.get("share"), ip)
+    return JSONResponse(out, status_code=code)
 
 
 @app.get("/latest.pdf")

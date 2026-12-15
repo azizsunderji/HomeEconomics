@@ -98,7 +98,10 @@ def render_social(draft: dict) -> str:
     return _restore_own_links(make_free_variant(protected, wall_url=SIGNUP_URL), keep)
 
 
-def with_footer(html: str, unsub_url: str | None) -> str:
+def with_footer(html: str, unsub_url: str | None, share_token: str | None = None) -> str:
+    if "__SHARE_TOKEN__" in html:  # only when the email share links are on (NOON_SHARE_LINKS)
+        import auth
+        html = html.replace("__SHARE_TOKEN__", share_token or auth.share_generic())
     # the standing banner's Unsubscribe link (email_lunch, 20 Oct 2026) is per recipient
     html = html.replace("__UNSUB_URL__", unsub_url or "https://homeeconomics.us/noon")
     parts = []

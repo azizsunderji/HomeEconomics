@@ -1542,6 +1542,43 @@ PREMIUM_LABEL = ('<span style="font-family:{font}; font-size:11px; line-height:1
                  'color:{muted}; white-space:nowrap; vertical-align:2px;">&nbsp;&nbsp;PREMIUM</span>')
 
 
+# ── Sharing (owner, 15 Dec 2026) ─────────────────────────────────────────
+# Every theme has a permanent page on the web archive (pulse/editor/web.py): /e/<date>/<n>-<slug>.
+NOON_WEB_BASE = "https://noon.homeeconomics.us"
+
+
+def theme_slug(title: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (title or "").lower().replace("'", "").replace("\u2019", "")).strip("-")
+    return "-".join(s.split("-")[:10])[:80].strip("-") or "theme"
+
+
+def theme_url(date: str, num, title: str) -> str:
+    return f"{NOON_WEB_BASE}/e/{str(date)[:10]}/{num}-{theme_slug(title)}"
+
+
+def _share_links_on() -> bool:
+    import os
+    return os.environ.get("NOON_SHARE_LINKS", "").strip().lower() in ("1", "true", "on", "yes")
+
+
+def _share_row(briefing: dict, num, title: str) -> str:
+    """The small 'Share' link under a theme. Empty unless this render is for the web pages (briefing["_web_share"])
+    or the email share links are switched on (NOON_SHARE_LINKS; default off, so the email is unchanged)."""
+    web = bool(briefing.get("_web_share"))
+    date = str(briefing.get("date") or "")[:10]
+    if not date or not (web or (briefing.get("_email_share") and _share_links_on())):
+        return ""
+    url = theme_url(date, num, title)
+    style = f"color:{MUTED}; text-decoration:underline; font-weight:normal;"
+    if web:
+        return (f'<div style="margin:12px 0 0 0; font-family:{FONT}; font-size:14px; line-height:1.4;">'
+                f'<a href="{url}" class="noon-share" data-title="{_esc(title)}" target="_self" style="{style}">Share</a>'
+                f'<span style="color:{MUTED};">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span>'
+                f'<a href="{url}" class="noon-permalink" target="_self" style="{style}">Link to this theme</a></div>')
+    return (f'<div style="margin:12px 0 0 0; font-family:{FONT}; font-size:14px; line-height:1.4;">'
+            f'<a href="{url}?share=1&amp;s=__SHARE_TOKEN__" target="_blank" style="{style}">Share this theme</a></div>')
+
+
 def _split_entries(entries: list[dict], tier: str) -> tuple[list[dict], list[dict]]:
     """(shown, withheld) for the requested tier."""
     if tier not in ("free", "social"):
@@ -1681,7 +1718,7 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
         # Standfirst: reads as summary through size and measure alone —
         # no heading, no bold, no colour, no italics (owner's rule).
         parts.append(_standfirst_html(intro, body_text))
-    if banner_html:
+    if banner_html and not briefing.get("_web_no_banner"):  # the web pages carry their own sign-up box
         parts.append(_spacer(32))
         parts.append(banner_html)
 
@@ -1741,6 +1778,7 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
                 f'</tr></table>'
                 f'{_entry_body(summary, body_text)}'
                 f'{pills_html}'
+                f'{_share_row(briefing, num, title)}'
                 f'</td></tr></table>\n'
             )
 
@@ -1769,40 +1807,41 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
             f'</td></tr></table>\n'
         )
 
-    # ── Front pages ──
-    front = _load_front_pages_json()
-    _cb = datetime.now(timezone.utc).strftime("%Y%m%d%H")
-    _et_now = datetime.now(timezone.utc) - timedelta(hours=4)  # ET ≈ UTC-4 (same as old renderer)
-    _ff_day = _et_now.day
-    papers = [
-        ("nyt", "The New York Times",      "NY_NYT"),
-        ("wsj", "The Wall Street Journal", "NY_WSJ"),
-        ("lat", "Los Angeles Times",       "CA_LAT"),
-        ("hc",  "Houston Chronicle",       "TX_HC"),
-    ]
-    cells = []
-    for slug, label, ff_slug in papers:
-        pdf_url = f"https://cdn.freedomforum.org/dfp/pdf{_ff_day}/{ff_slug}.pdf"
-        img_url = f"https://noon.homeeconomics.us/frontpages/{slug}.jpg?v={_cb}"
-        # images only: the masthead and its own headlines are legible at this
-        # size, so no paper label and no pulled headline (owner's call)
-        cells.append(
-            f'<td class="fp-cell" width="50%" valign="top" style="padding:0 8px 16px 8px;">'
-            f'<a href="{pdf_url}" target="_blank">'
-            f'<img src="{img_url}" alt="{_esc(label)} front page" width="276" '
-            f'style="display:block; width:100%; max-width:100%; height:auto;"></a>'
-            f'</td>'
+    if not briefing.get("_web_no_frontpages"):  # archive pages of older editions leave the front pages out
+        # ── Front pages ──
+        front = _load_front_pages_json()
+        _cb = datetime.now(timezone.utc).strftime("%Y%m%d%H")
+        _et_now = datetime.now(timezone.utc) - timedelta(hours=4)  # ET ≈ UTC-4 (same as old renderer)
+        _ff_day = _et_now.day
+        papers = [
+            ("nyt", "The New York Times",      "NY_NYT"),
+            ("wsj", "The Wall Street Journal", "NY_WSJ"),
+            ("lat", "Los Angeles Times",       "CA_LAT"),
+            ("hc",  "Houston Chronicle",       "TX_HC"),
+        ]
+        cells = []
+        for slug, label, ff_slug in papers:
+            pdf_url = f"https://cdn.freedomforum.org/dfp/pdf{_ff_day}/{ff_slug}.pdf"
+            img_url = f"https://noon.homeeconomics.us/frontpages/{slug}.jpg?v={_cb}"
+            # images only: the masthead and its own headlines are legible at this
+            # size, so no paper label and no pulled headline (owner's call)
+            cells.append(
+                f'<td class="fp-cell" width="50%" valign="top" style="padding:0 8px 16px 8px;">'
+                f'<a href="{pdf_url}" target="_blank">'
+                f'<img src="{img_url}" alt="{_esc(label)} front page" width="276" '
+                f'style="display:block; width:100%; max-width:100%; height:auto;"></a>'
+                f'</td>'
+            )
+        # Free edition: the withheld block sits right above this heading; give it
+        # a larger gap so the wall reads as the end of the entries.
+        parts.append(_spacer(WALL_GAP if (walled and withheld) else SECTION_GAP))
+        parts.append(_kicker("On the Front Pages"))
+        # 2x2 on desktop (each image ~half the 600px column, headlines readable);
+        # the .fp-row/.fp-cell media query stacks them single-column on mobile.
+        rows = "".join(f'<tr class="fp-row">{cells[i]}{cells[i + 1]}</tr>' for i in range(0, len(cells), 2))
+        parts.append(
+            f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 -8px;">{rows}</table>\n'
         )
-    # Free edition: the withheld block sits right above this heading; give it
-    # a larger gap so the wall reads as the end of the entries.
-    parts.append(_spacer(WALL_GAP if (walled and withheld) else SECTION_GAP))
-    parts.append(_kicker("On the Front Pages"))
-    # 2x2 on desktop (each image ~half the 600px column, headlines readable);
-    # the .fp-row/.fp-cell media query stacks them single-column on mobile.
-    rows = "".join(f'<tr class="fp-row">{cells[i]}{cells[i + 1]}</tr>' for i in range(0, len(cells), 2))
-    parts.append(
-        f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 -8px;">{rows}</table>\n'
-    )
 
     # ── Paper of the Day ──
     if isinstance(paper, dict) and paper.get("title"):
