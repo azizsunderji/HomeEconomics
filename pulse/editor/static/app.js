@@ -126,7 +126,7 @@
   // Clipboard HTML -> text plus <a href> only (data-free kept). Returns '' when there is
   // no http(s) link, so the caller falls back to plain text. Several blocks become <p>s.
   function pastedLinksHtml(html) {
-    if (!html || !/<(a\s[^>]*href|b|strong|i|em)[\s>]/i.test(html)) return '';
+    if (!html || !/<a\s[^>]*href\s*=|<(b|strong|i|em)[\s>]/i.test(html)) return '';
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const BLOCK = /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|TR|TABLE|SECTION|ARTICLE|FIGURE)$/;
     const blocks = []; let cur = '', links = 0;
