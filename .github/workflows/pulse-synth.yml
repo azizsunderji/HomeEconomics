@@ -30,6 +30,16 @@ on:
         description: "Skip collection, enrichment and first-stage synthesis; write only the Noon brief from what is stored"
         type: boolean
         default: false
+      twitter_backfill_items:
+        # 15 Dec 2026: the 14 Dec 16:30 UTC collection never fired and the 21:19 one failed to save, so no X posts
+        # from 6 am to 7 pm ET on Monday reached the brief (the usual scrape of 750 posts reaches back about 8 hours).
+        description: "X list posts to scrape in the re-collect step (default 750; e.g. 4000 to reach back about a day)"
+        type: string
+        default: ""
+      lookback_hours:
+        description: "Corpus window in hours for this run (default 24, Monday 72)"
+        type: string
+        default: ""
 
 # One pulse.db writer at a time (5 Oct 2026). Both pulse-daily and pulse-synth pull pulse.db from
 # Dropbox, change it and push it back; a late-firing collection run (GitHub cron drift) overlapped
@@ -128,6 +138,7 @@ jobs:
         run: |
           dow=$(TZ=America/New_York date +%u)
           if [ "$dow" = "1" ]; then hours=72; else hours=24; fi
+          if [ -n "${{ inputs.lookback_hours }}" ]; then hours="${{ inputs.lookback_hours }}"; fi
           echo "hours=$hours" >> "$GITHUB_OUTPUT"
           echo "enrich_hours=$((hours + 12))" >> "$GITHUB_OUTPUT"
           echo "corpus window: ${hours}h (ET weekday $dow)"
@@ -214,14 +225,16 @@ jobs:
           FEED_MIRROR_BASE: https://noon.homeeconomics.us/feeds
           # Licensed feeds (gs_research.xml) sit under a secret path on the noon server.
           FEED_PRIVATE_BASE: https://noon.homeeconomics.us/private/${{ secrets.NOON_PRIVATE_TOKEN }}
+          TWITTER_BACKFILL_ITEMS: ${{ inputs.twitter_backfill_items }}
         run: |
           python -c "
-          import sys
+          import os, sys
           sys.path.insert(0, '.')
+          tw_n = int(os.environ.get('TWITTER_BACKFILL_ITEMS') or 0)
           from store import get_db, bulk_upsert, log_collection_start, log_collection_end
           from collectors import gmail, rss_feeds, rss_substacks, twitter_apify, bluesky, linkedin_apify
           conn = get_db()
-          for name, fn in (('gmail', gmail.collect), ('rss', lambda: rss_feeds.collect(max_age_hours=24)), ('substack', lambda: rss_substacks.collect(max_age_hours=24)), ('twitter', twitter_apify.collect), ('bluesky', bluesky.collect), ('linkedin', linkedin_apify.collect)):
+          for name, fn in (('gmail', gmail.collect), ('rss', lambda: rss_feeds.collect(max_age_hours=24)), ('substack', lambda: rss_substacks.collect(max_age_hours=24)), ('twitter', (lambda: twitter_apify.collect(max_items=tw_n)) if tw_n else twitter_apify.collect), ('bluesky', bluesky.collect), ('linkedin', linkedin_apify.collect)):
               run_id = log_collection_start(conn, name)
               try:
                   items = fn()
