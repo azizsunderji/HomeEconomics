@@ -444,6 +444,14 @@
       const inCap = !!(ev.target && ev.target.closest && ev.target.closest('figure.img .cap'));
       const inPq = (ev.target && ev.target.closest ? ev.target.closest('.pq') : null) || inCap;
       if (inPq && !inCap && !ev.target.closest('.pqwho')) return;
+      // A pasted image (screenshot, copied picture or copied image file) is uploaded and placed at the caret,
+      // like the Image button (owner, 15 Dec 2026). Only when the clipboard carries no real text of its own.
+      const cd0 = ev.clipboardData;
+      const pic = cd0 && !inPq ? Array.from(cd0.files || []).find(f => /^image\//.test(f.type)) : null;
+      if (pic) {
+        const txt = (cd0.getData('text/plain') || '').trim();
+        if (!txt || txt === pic.name) { ev.preventDefault(); pasteImage(ed, pic); return; }
+      }
       ev.preventDefault(); const cd = ev.clipboardData || window.clipboardData;
       // Cut and paste inside the brief must not lose links: when the clipboard HTML has
       // http(s) links, insert its text with those links and nothing else.
@@ -688,6 +696,18 @@
     let data = null; try { data = await r.json(); } catch (_) { /* no body */ }
     if (!r.ok) throw new Error((data && data.detail) || ('HTTP ' + r.status));
     return data;
+  }
+  async function pasteImage(ed, f) {
+    const sel = document.getSelection();
+    const range = sel && sel.rangeCount && ed.contains(sel.getRangeAt(0).startContainer) ? sel.getRangeAt(0).cloneRange()
+      : (savedRange && activeEditor === ed ? savedRange.cloneRange() : null);
+    if (f.size > 8 * 1024 * 1024) { say('That image is over 8 MB.', 'err'); return; }
+    say('Uploading pasted image…');
+    try {
+      const data = await uploadImage(f);
+      insertImage(ed, data.url, '', range);
+      say('Image added. Type a caption under it, or leave it blank.', 'ok');
+    } catch (e) { say('Upload failed: ' + e.message, 'err'); }
   }
   fileInput.addEventListener('change', async () => {
     const f = fileInput.files && fileInput.files[0]; const t = imgTarget; imgTarget = null;
