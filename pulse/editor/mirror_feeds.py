@@ -64,6 +64,9 @@ GNEWS_SEARCHES = [
     # carry their headlines and decoded article links instead; the OPML points at these mirror files.
     ("inman", "Inman (via Google News)", "site:inman.com when:14d"),
     ("city-limits", "City Limits (via Google News)", "site:citylimits.org when:14d"),
+    # 15 Dec 2026 (owner: New York sources for a New York section): both answer 403 to this server.
+    ("new-york-yimby", "New York YIMBY (via Google News)", "site:newyorkyimby.com when:7d"),
+    ("nyu-furman-center", "NYU Furman Center (via Google News)", "site:furmancenter.org when:30d"),
 ]
 GNEWS_MAX = 25
 

@@ -160,5 +160,20 @@
       <outline text="Alert: Nicole Friedman Wsj" title="Alert: Nicole Friedman Wsj" type="rss" xmlUrl="https://www.google.com/alerts/feeds/09511781838648137995/18374370813615612484" />
       <outline text="Alert: Kevin Roose" title="Alert: Kevin Roose" type="rss" xmlUrl="https://www.google.com/alerts/feeds/09511781838648137995/5543943806929291688" />
     </outline>
+    <outline text="NewYork" title="NewYork">
+      <outline text="The Real Deal: New York" title="The Real Deal: New York" type="rss" htmlUrl="https://therealdeal.com/new-york/" xmlUrl="https://therealdeal.com/new-york/feed/" />
+      <outline text="Curbed (New York Magazine)" title="Curbed (New York Magazine)" type="rss" htmlUrl="https://www.curbed.com" xmlUrl="https://www.curbed.com/rss/index.xml" />
+      <outline text="StreetEasy Blog" title="StreetEasy Blog" type="rss" htmlUrl="https://streeteasy.com/blog/" xmlUrl="https://streeteasy.com/blog/feed/" />
+      <outline text="Commercial Observer" title="Commercial Observer" type="rss" htmlUrl="https://commercialobserver.com" xmlUrl="https://commercialobserver.com/feed/" />
+      <outline text="Bisnow: New York" title="Bisnow: New York" type="rss" htmlUrl="https://www.bisnow.com/new-york" xmlUrl="https://www.bisnow.com/rss/new-york" />
+      <outline text="PincusCo" title="PincusCo" type="rss" htmlUrl="https://www.pincusco.com" xmlUrl="https://www.pincusco.com/feed/" />
+      <outline text="6sqft" title="6sqft" type="rss" htmlUrl="https://www.6sqft.com" xmlUrl="https://www.6sqft.com/feed/" />
+      <outline text="New York Post: Real Estate" title="New York Post: Real Estate" type="rss" htmlUrl="https://nypost.com/real-estate/" xmlUrl="https://nypost.com/real-estate/feed/" />
+      <outline text="City &amp; State New York" title="City &amp; State New York" type="rss" htmlUrl="https://www.cityandstateny.com" xmlUrl="https://www.cityandstateny.com/rss/all/" />
+      <outline text="New York Focus" title="New York Focus" type="rss" htmlUrl="https://nysfocus.com" xmlUrl="https://nysfocus.com/feed" />
+      <outline text="Crain's New York Business" title="Crain's New York Business" type="rss" htmlUrl="https://www.crainsnewyork.com" xmlUrl="http://feeds.crainsnewyork.com/crainsnewyork/latestnews" />
+      <outline text="New York YIMBY (via Google News)" title="New York YIMBY (via Google News)" type="rss" htmlUrl="https://newyorkyimby.com" xmlUrl="https://noon.homeeconomics.us/feeds/gn_new-york-yimby.xml" />
+      <outline text="NYU Furman Center (via Google News)" title="NYU Furman Center (via Google News)" type="rss" htmlUrl="https://furmancenter.org" xmlUrl="https://noon.homeeconomics.us/feeds/gn_nyu-furman-center.xml" />
+    </outline>
   </body>
 </opml>
