@@ -60,6 +60,7 @@ def latest_brief_for(date: str) -> tuple[int, dict] | None:
         conn.close()
 
 
+_ABSTRACT_LABEL_RE = re.compile(r"^\s*(?:ABSTRACT|SUMMARY|(?:Abstract|Summary)(?=\s*[:.\u2014-]|\s+[A-Z]))\s*[:.\u2014-]?\s*")
 _OWN_PNG_RE = re.compile(r"(https://noon\.homeeconomics\.us/images/own/[A-Za-z0-9_./-]+?\.png)")
 CHART_WIDTH = 1920
 
@@ -147,6 +148,8 @@ def apply_house_style(draft: dict) -> None:
                 e["summary"] = apply_house_style_md(e["summary"])
     p = draft.get("paper_of_the_day")
     if isinstance(p, dict) and isinstance(p.get("summary"), str):
+        # journal feeds often start the text with their own label ("ABSTRACT Rising wealth..."); drop it (owner, 15 Dec 2026)
+        p["summary"] = _ABSTRACT_LABEL_RE.sub("", p["summary"], count=1)
         p["summary"] = apply_house_style_md(p["summary"])
     if isinstance(draft.get("intro"), str):
         draft["intro"] = _fix_sentence_starts(draft["intro"])
