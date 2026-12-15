@@ -210,6 +210,8 @@ def theme(request: Request, date: str, slug: str, k: str | None = None, s: str |
           share: str | None = None):
     import web
     row = web.sent_row(date)
+    if row is None and date == drafts.today_et() and web.share_token_ok(s):
+        row = drafts.get(date)   # today's edition before the send: reachable only through a share link (test sends)
     m = re.match(r"^(\d{1,2})(?:-|$)", slug)
     if row is None or not m:
         raise HTTPException(status_code=404, detail="no such theme")

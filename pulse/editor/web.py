@@ -258,6 +258,8 @@ def share_card(date: str, title: str, image_url: str | None) -> Path:
 
 def card_for(date: str, n: int) -> Path | None:
     row = sent_row(date)
+    if not row and date == drafts.today_et():
+        row = drafts.get(date)   # today's edition before the send (share links from test sends)
     if not row:
         return None
     ts = themes(row["json"])
