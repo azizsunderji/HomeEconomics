@@ -1,16 +1,11 @@
 name: Pulse Daily Briefing
 
 on:
-  schedule:
-    # Four daily scrapes every 6 hours (UTC). Goal: distribute the 3,000-tweet
-    # daily Apify budget evenly across the day so quiet specialist accounts
-    # whose tweets fall off the back of a single 24h chronological cut
-    # actually get captured. Each run pulls ~750 tweets (LIST_MAX_ITEMS=750
-    # in twitter_apify.py).
-    - cron: "30 10 * * *"  # 6:30am ET / 5:30am EST — fresh data before local 7am synth
-    - cron: "30 16 * * *"  # 12:30pm ET
-    - cron: "30 22 * * *"  # 6:30pm ET
-    - cron: "30  4 * * *"  # 12:30am ET
+  # 15 Dec 2026: no GitHub schedule any more. GitHub started these runs 1.5 to 8 hours late and skipped the
+  # 14 Dec 16:30 UTC slot outright. The OVH server starts the four daily collections on time instead
+  # (systemd user timer pulse-collect.timer: 04:30, 10:30, 16:30 and 22:30 UTC -> gh workflow run pulse-daily.yml).
+  # Four scrapes every 6 hours spread the X budget across the day; each pulls about 750 posts, more after a gap
+  # (twitter_apify._catchup_max_items).
   workflow_dispatch:
 
 # One pulse.db writer at a time (5 Oct 2026). Both pulse-daily and pulse-synth pull pulse.db from

@@ -157,6 +157,23 @@ def ingest(date: str | None = None, replace: bool = False) -> dict | None:
     date = date or drafts.today_et()
     existing = drafts.get(date)
     if existing and not replace:
+        # 15 Dec 2026: the draft was built from a 4 am brief and never rebuilt from the 6:54 am one. An untouched
+        # draft (version 1, still held) whose brief was written before 10:30 UTC is rebuilt once a newer brief exists.
+        try:
+            newer = latest_brief_for(date)
+            if (newer and existing.get("source_id") and newer[0] > existing["source_id"]
+                    and existing.get("version") == 1 and existing.get("status") == "held"):
+                conn = sqlite3.connect(f"file:{paths.PULSE_DB}?mode=ro", uri=True)
+                try:
+                    made = conn.execute("SELECT created_at FROM briefings WHERE id = ?", (existing["source_id"],)).fetchone()
+                finally:
+                    conn.close()
+                if made and datetime.fromisoformat(made[0]).astimezone(timezone.utc).strftime("%H%M") < "1030":
+                    logger.info(f"draft {date} is untouched and came from early brief #{existing['source_id']}; "
+                                f"rebuilding from brief #{newer[0]}")
+                    return ingest(date, replace=True)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"stale-draft check skipped: {e}")
         return existing
     found = latest_brief_for(date)
     if not found:

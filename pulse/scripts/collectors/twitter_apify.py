@@ -322,9 +322,40 @@ def _convert_raw_tweets(
     return items
 
 
+LIST_MAX_ITEMS_CATCHUP = 4000   # ceiling for a catch-up scrape (about $1.60)
+
+
+def _catchup_max_items() -> int:
+    """How many list posts to scrape this time. A scrape of 750 reaches back roughly 8 hours, which is enough when
+    collections run every 6 hours. When one is missed or fails to save (14 Dec 2026: 21 hours without a stored
+    collection, so the 15 Dec brief had no X posts from 6 am to 7 pm ET), scale the depth to the time since the
+    last stored X collection so the hole repairs itself on the next run."""
+    try:
+        conn = _get_db()
+        row = conn.execute(
+            "SELECT MAX(started_at) FROM collection_runs WHERE source = 'twitter' "
+            "AND (error IS NULL OR error = '') AND items_collected > 0"
+        ).fetchone()
+        conn.close()
+        if not row or not row[0]:
+            return LIST_MAX_ITEMS
+        last = datetime.fromisoformat(row[0])
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        hours = (datetime.now(timezone.utc) - last).total_seconds() / 3600
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"catch-up depth check failed ({e}); using the default depth")
+        return LIST_MAX_ITEMS
+    if hours <= 7:
+        return LIST_MAX_ITEMS
+    n = min(LIST_MAX_ITEMS_CATCHUP, int(LIST_MAX_ITEMS * hours / 6))
+    logger.warning(f"last stored X collection was {hours:.1f} hours ago; scraping {n} posts instead of {LIST_MAX_ITEMS}")
+    return n
+
+
 def collect(
     list_id: str = PULSE_LIST_ID,
-    max_items: int = LIST_MAX_ITEMS,
+    max_items: int | None = None,
     min_likes: int = TWITTER_MIN_LIKES,
 ) -> list[PulseItem]:
     """Collect recent tweets from the Pulse Twitter List timeline AND, if
@@ -366,6 +397,8 @@ def collect(
         logger.info("SuperSmart list not configured (SUPER_SMART_LIST_ID env var unset)")
 
     # Phase 2: Pulse list scrape (broad)
+    if max_items is None:
+        max_items = _catchup_max_items()
     raw_tweets = _run_actor(list_id=list_id, max_items=max_items)
     pulse_items = _convert_raw_tweets(raw_tweets, min_likes=min_likes, super_smart=False, seen_ids=seen_ids)
     logger.info(f"Pulse list: {len(pulse_items)} items (filtered from {len(raw_tweets)} raw tweets)")

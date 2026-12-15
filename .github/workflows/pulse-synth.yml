@@ -108,6 +108,15 @@ jobs:
             echo "Manual trigger — proceeding."
             exit 0
           fi
+          # 15 Dec 2026: GitHub started scheduled runs up to 21 hours late (08:13 UTC on 15 Dec for the previous
+          # day's slot). That run wrote a 4 am ET brief from a half-empty corpus and the draft was built from it.
+          # A scheduled run is only a backup for the 11:00 UTC dispatch, so outside 10:45-16:00 UTC it does nothing.
+          NOW_HM=$(date -u +%H%M)
+          if [ "$NOW_HM" -lt 1045 ] || [ "$NOW_HM" -ge 1600 ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Scheduled run started at $NOW_HM UTC, outside 10:45-16:00 UTC (GitHub cron drift). Skipping."
+            exit 0
+          fi
           TODAY_UTC=$(date -u +%Y-%m-%d)
           MY_ID=${{ github.run_id }}
           MY_STARTED=$(gh run view "$MY_ID" --repo "$GITHUB_REPOSITORY" --json createdAt --jq .createdAt)
