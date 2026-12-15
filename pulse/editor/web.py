@@ -56,7 +56,16 @@ _BOT_RE = re.compile(r"bot|crawl|spider|slurp|preview|whatsapp|facebookexternalh
 
 
 def premium_mode() -> str:
-    return "full" if os.environ.get("NOON_ARCHIVE_PREMIUM", "teaser").strip().lower() == "full" else "teaser"
+    """teaser: premium themes show their opening words. full: every theme of every edition is open.
+    full_past (owner, 15 Dec 2026): every edition except the newest sent one is open in full."""
+    v = os.environ.get("NOON_ARCHIVE_PREMIUM", "teaser").strip().lower()
+    return v if v in ("full", "full_past") else "teaser"
+
+
+def open_to_all(date: str) -> bool:
+    """Is this edition's premium content open to every visitor?"""
+    m = premium_mode()
+    return m == "full" or (m == "full_past" and sent_dates()[:1] != [str(date)[:10]])
 
 
 # ── counting and share tokens (a small database of its own) ────────────────
@@ -146,7 +155,7 @@ def themes(draft: dict) -> list[dict]:
 
 def access(theme: dict, share_ok: bool, key_ok: bool) -> tuple[bool, bool]:
     """THE premium rule. Returns (full_text, live_links) for one theme and one visitor."""
-    opened = share_ok or key_ok or premium_mode() == "full"
+    opened = share_ok or key_ok or open_to_all(theme["path"].split("/")[2])
     return (opened or not theme["premium"]), opened
 
 
@@ -425,7 +434,7 @@ def _cached(key, build, ttl: int = 600):
 def edition_page(row: dict, *, latest: bool, key_ok: bool, share_tok: str | None, src: str | None, subscriber: bool) -> str:
     draft, date = row["json"], row["date"]
     is_newest = latest or (sent_dates()[:1] == [date])
-    opened = key_ok or premium_mode() == "full"
+    opened = key_ok or open_to_all(date)
 
     def build() -> str:
         d = dict(render.with_pipeline_links(draft), _web_share=True, _web_no_banner=True)
