@@ -76,7 +76,8 @@ MIN_BODY_LEN = 500
 # its bodies now come from the owner's Mac Chrome (editor/bloomberg_bodies.py, private feed bloomberg_bodies.xml).
 READER_URL = os.environ.get("READER_URL", "").rstrip("/")
 READER_TOKEN = os.environ.get("READER_TOKEN", "")
-READER_HOSTS = tuple(h for h in os.environ.get("READER_HOSTS", "wsj.com").split(",") if h)
+# 15 Dec 2026 (owner: "yes"): Crain's New York and The Real Deal also read through the Reader (both give full text there).
+READER_HOSTS = tuple(h for h in os.environ.get("READER_HOSTS", "wsj.com,crainsnewyork.com,therealdeal.com").split(",") if h)
 READER_GAP_SECONDS = 3.0
 
 
