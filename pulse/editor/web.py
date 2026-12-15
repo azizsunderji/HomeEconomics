@@ -156,7 +156,9 @@ def themes(draft: dict) -> list[dict]:
 def access(theme: dict, share_ok: bool, key_ok: bool) -> tuple[bool, bool]:
     """THE premium rule. Returns (full_text, live_links) for one theme and one visitor."""
     opened = share_ok or key_ok or open_to_all(theme["path"].split("/")[2])
-    return (opened or not theme["premium"]), opened
+    # source links are a premium feature: they work only with the premium key, never through a share link or in the
+    # open archive (owner, 15 Dec 2026)
+    return (opened or not theme["premium"]), key_ok
 
 
 def _plain(md: str) -> str:
@@ -445,7 +447,8 @@ def edition_page(row: dict, *, latest: bool, key_ok: bool, share_tok: str | None
         if opened:
             d["_web_key"] = auth.web_token() if key_ok else None
             page, _t, _n = el.render_lunch_html(d, tier="premium")
-            return scrub_archive_links(page)
+            page = scrub_archive_links(page)
+            return page if key_ok else _free_links(page, draft)
         raw, _t, _n = el.render_lunch_html(d, tier="social")
         return _free_links(scrub_archive_links(raw), draft)
 
