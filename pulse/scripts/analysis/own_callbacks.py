@@ -94,10 +94,18 @@ def pick_chart(pub: dict, entry_emb: np.ndarray, openai_client) -> dict | None:
     return charts[int(np.argmax(ce @ entry_emb))]
 
 
+# Pieces the owner has retired as sources: never offered as callbacks. Value = the pieces that replace them.
+# 16 Dec 2026 (owner): the February work-from-home rents piece is outdated; its own follow-up found remote and
+# tech shares are poor explanations. The Austin piece and "Where and why have rents dropped" are the source of truth.
+SUPERSEDED = {
+    "why-did-rents-soar-in-miami-and-stall": ("why-did-home-prices-and-rents-fall", "whereand-whyhave-rents-dropped"),
+}
+
+
 def eligible_pubs(pubs: list[dict], as_of: str) -> list[dict]:
-    """Pieces published before the edition date, with a hosted chart, that are not roundups."""
+    """Pieces published before the edition date, with a hosted chart, that are not roundups or superseded."""
     return [p for p in pubs if (p.get("date") or "") < as_of and p.get("charts")
-            and not ROUNDUP_RE.search(p.get("title") or "")]
+            and p.get("slug") not in SUPERSEDED and not ROUNDUP_RE.search(p.get("title") or "")]
 
 
 def candidates(entries: list[dict], pubs: list[dict], openai_client) -> tuple[list[list[tuple[int, float]]], np.ndarray]:
