@@ -432,10 +432,17 @@ def transcribe(date: str) -> list[dict]:
     key = _openai_key()
     if not key:
         raise RuntimeError("no OpenAI key for the transcript")
-    with open(mp3, "rb") as f:
+    send = mp3
+    if mp3.stat().st_size > 20 * 1024 * 1024:            # the endpoint's limit is 25 MB: send a smaller copy of long takes
+        send = AUDIO_DIR / f"{date}.asr.tmp.mp3"
+        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(mp3), "-ac", "1", "-ar", "16000", "-b:a", "48k", str(send)],
+                       capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
+    with open(send, "rb") as f:
         r = httpx.post("https://api.openai.com/v1/audio/transcriptions", headers={"Authorization": f"Bearer {key}"},
                        data={"model": "whisper-1", "response_format": "verbose_json", "timestamp_granularities[]": "word", "language": "en"},
                        files={"file": (f"{date}.mp3", f, "audio/mpeg")}, timeout=900)
+    if send != mp3:
+        send.unlink(missing_ok=True)
     if r.status_code != 200:
         raise RuntimeError(f"transcript request failed ({r.status_code})")
     words = [{"w": w["word"], "s": float(w["start"]), "e": float(w["end"])} for w in r.json().get("words") or []]
