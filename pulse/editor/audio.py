@@ -76,6 +76,11 @@ def _meta_path(date: str) -> Path:
     return AUDIO_DIR / f"{date}.json"
 
 
+def voice_path(date: str) -> Path:
+    """The cleaned take, voice only: what is transcribed and what both versions are rendered from."""
+    return AUDIO_DIR / f"{date}.voice.mp3"
+
+
 def mp3_path(date: str) -> Path:
     return AUDIO_DIR / f"{date}.mp3"
 
@@ -180,7 +185,8 @@ def process(date: str, raw: Path) -> dict:
         dur = _duration(tmp)
         if dur < 5:
             raise RuntimeError("the recording has less than five seconds of sound")
-        tmp.replace(mp3_path(date))
+        tmp.replace(voice_path(date))
+        shutil.copyfile(voice_path(date), mp3_path(date))      # plain take until the produced version replaces it
         m = _write_meta(date, state="ready", approved=False, duration=dur, bytes=mp3_path(date).stat().st_size, error=None,
                         free={"state": "processing"})
         logger.info(f"audio ready: {date} {dur}s {m['bytes']:,} bytes from {raw.name}")
@@ -205,7 +211,7 @@ def approve(date: str, on: bool = True) -> dict:
 
 def remove(date: str) -> dict:
     """Take the audio down (the raw uploads stay in raw/)."""
-    for p in (mp3_path(date), free_path(date), _words_path(date), _meta_path(date)):
+    for p in (mp3_path(date), voice_path(date), free_path(date), _words_path(date), _meta_path(date)):
         p.unlink(missing_ok=True)
     return {"state": "none"}
 
@@ -384,8 +390,8 @@ def _openai_key() -> str:
 
 
 def transcribe(date: str) -> list[dict]:
-    """[{w, s, e}] for the processed full take; cached per processed file."""
-    mp3 = mp3_path(date)
+    """[{w, s, e}] for the cleaned take; cached per processed file."""
+    mp3 = voice_path(date) if voice_path(date).exists() else mp3_path(date)
     try:
         c = json.loads(_words_path(date).read_text())
         if c.get("bytes") == mp3.stat().st_size:
@@ -486,41 +492,99 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
     return {"marks": [{k: m[k] for k in ("title", "free", "start", "score")} for m in marks], "keep": keep}
 
 
+# ── production (owner, 17 Dec 2026): "music in the background as I'm reading the standfirst ... from our audio system,
+# that sort of BBC jingle", and a sound "to separate themes" (he chose Pixabay 338894, "soft transition", by
+# Aviana_Phoenix). Both live in AUDIO_DIR/assets: jingle.mp3 (copied from ~/listenqueue) and separator.mp3. Missing
+# files simply mean no music / no separator. The opening follows listenqueue/tts.py: music alone, ducked to 15% under
+# the voice, a short swell, then a fade before theme 1.
+ASSETS = AUDIO_DIR / "assets"
+MUSIC_LEAD = 6.5        # seconds of music before the voice
+MUSIC_GAIN = 0.5
+SEP_GAIN = 0.6          # the separator sits about 10 dB under the voice
+
+
+def _render(date: str, opening: tuple[float, float] | None, themes: list[tuple[float, float]], out: Path, upsell: bool = False) -> None:
+    """One mp3 from the cleaned take: [music + opening] then each theme, a separator before every theme but the first."""
+    jingle, sep = ASSETS / "jingle.mp3", ASSETS / "separator.mp3"
+    inputs, n_in = ["-i", str(voice_path(date))], 1
+    chains, labels = [], []
+    if jingle.exists():
+        j_idx, n_in = n_in, n_in + 1
+        inputs += ["-i", str(jingle)]
+        jd = _duration(jingle) or 60.0
+        L = (opening[1] - opening[0]) if opening else 0.0
+        if L >= 1.0:
+            vs, ve = MUSIC_LEAD, MUSIC_LEAD + L
+            a0, a1, c0, c1 = vs - 2.0, vs, ve - 0.3, ve + 1.0     # duck before the voice, swell after it
+            fs = c1 + 0.6                                         # then fade over 2.5 s
+            mt = min(fs + 2.5, jd)
+            vol = (f"if(lt(t,{a0}),1,if(lt(t,{a1}),1-0.85*(t-{a0})/2,if(lt(t,{c0}),0.15,if(lt(t,{c1}),0.15+0.85*(t-{c0})/{c1 - c0:.2f},1))))")
+            total = max(mt, ve + 0.3)
+            chains.append(f"[{j_idx}:a]aresample=44100,aformat=channel_layouts=mono,atrim=0:{mt:.2f},asetpts=PTS-STARTPTS,volume='{vol}':eval=frame,"
+                          f"afade=t=out:st={mt - 2.5:.2f}:d=2.5,volume={MUSIC_GAIN},apad=whole_dur={total:.2f}[mus]")
+            chains.append(f"[0:a]atrim=start={opening[0]}:end={opening[1]},asetpts=PTS-STARTPTS,adelay={int(vs * 1000)},apad=whole_dur={total:.2f}[ov]")
+            chains.append(f"[mus][ov]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total:.2f}[open]")
+        else:                                                     # no spoken opening: a short burst of the music
+            chains.append(f"[{j_idx}:a]aresample=44100,aformat=channel_layouts=mono,atrim=0:5,afade=t=out:st=3:d=2,volume={MUSIC_GAIN}[open]")
+        labels.append("[open]")
+    elif opening and opening[1] - opening[0] >= 0.3:
+        chains.append(f"[0:a]atrim=start={opening[0]}:end={opening[1]},asetpts=PTS-STARTPTS[open]")
+        labels.append("[open]")
+    n_sep = max(0, len(themes) - 1) if sep.exists() else 0
+    if n_sep:
+        s_idx, n_in = n_in, n_in + 1
+        inputs += ["-i", str(sep)]
+        chains.append(f"[{s_idx}:a]aresample=44100,aformat=channel_layouts=mono,volume={SEP_GAIN},adelay=450,apad=pad_dur=0.35,asplit={n_sep}"
+                      + "".join(f"[p{k}]" for k in range(n_sep)))
+    for k, (a, b) in enumerate(themes):
+        if k and n_sep:
+            labels.append(f"[p{k - 1}]")
+        chains.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS,afade=t=in:d=0.04[t{k}]")
+        labels.append(f"[t{k}]")
+    up = AUDIO_DIR / "upsell.mp3"                                  # optional: one line the owner records once, played at the end
+    if upsell and up.exists():
+        inputs += ["-i", str(up)]
+        chains.append(f"[{n_in}:a]aresample=44100,aformat=channel_layouts=mono[u]")
+        labels.append("[u]")
+    tmp = out.with_suffix(".tmp.mp3")
+    r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex",
+                        ";".join(chains) + ";" + "".join(labels) + f"concat=n={len(labels)}:v=0:a=1[o]", "-map", "[o]",
+                        "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "96k", str(tmp)],
+                       capture_output=True, text=True, timeout=1200, stdin=subprocess.DEVNULL)
+    if r.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 2000:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError((r.stderr or "ffmpeg produced no audio").strip()[-300:])
+    tmp.replace(out)
+
+
 def build_free(date: str, draft: dict) -> dict:
-    """Make <date>.free.mp3 from the processed take and the CURRENT draft (call again if tiers change). Blocking."""
-    if status(date).get("state") != "ready":
+    """Render BOTH versions from the cleaned take and the CURRENT draft: premium (every theme) and free (free themes
+    only), each with the opening music and the separators. Call again if tiers change. Blocking.
+    If the themes cannot be located, premium stays the plain take and no free version is made."""
+    if status(date).get("state") != "ready" or not voice_path(date).exists():
         raise ValueError("there is no finished recording for that date")
-    tmp = AUDIO_DIR / f"{date}.free.tmp.mp3"
+    produced = {"music": False, "separators": 0}
     try:
         entries = [e for e in (draft.get("entries") or []) if isinstance(e, dict)]
         n_prem = sum(1 for e in entries if e.get("tier") == "premium")
         plan = plan_free(date, draft, transcribe(date))
-        keep = plan["keep"]
-        if not keep:
+        marks = plan["marks"]
+        end = (_duration(voice_path(date)) or 1e6) + 1.0
+        bounds = [m["start"] for m in marks] + [end]
+        opening = (0.0, marks[0]["start"]) if marks and marks[0]["start"] > 0.3 else None
+        every = [(bounds[k], bounds[k + 1]) for k in range(len(marks))]
+        kept = [(bounds[k], bounds[k + 1]) for k, m in enumerate(marks) if m["free"]]
+        _render(date, opening, every, mp3_path(date))
+        produced = {"music": (ASSETS / "jingle.mp3").exists(), "separators": (len(every) - 1) if (ASSETS / "separator.mp3").exists() else 0}
+        _write_meta(date, duration=_duration(mp3_path(date)), bytes=mp3_path(date).stat().st_size, produced=produced)
+        if not kept:
             raise RuntimeError("no free themes in this edition")
-        parts = "".join(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st={max(0, b - a - 0.06):.2f}:d=0.06[s{i}];"
-                        for i, (a, b) in enumerate(keep))
-        inputs = ["-i", str(mp3_path(date))]
-        labels = "".join(f"[s{i}]" for i in range(len(keep)))
-        n = len(keep)
-        upsell = AUDIO_DIR / "upsell.mp3"                            # optional: one line the owner records once, played at the end
-        if upsell.exists():
-            inputs += ["-i", str(upsell)]
-            parts += "[1:a]aresample=44100,aformat=channel_layouts=mono[u];"
-            labels += "[u]"
-            n += 1
-        r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex",
-                            f"{parts}{labels}concat=n={n}:v=0:a=1[o]", "-map", "[o]", "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "96k", str(tmp)],
-                           capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
-        if r.returncode != 0 or not tmp.exists():
-            raise RuntimeError((r.stderr or "ffmpeg produced no audio").strip()[-300:])
-        tmp.replace(free_path(date))
+        _render(date, opening, kept, free_path(date), upsell=True)
         free = {"state": "ready", "duration": _duration(free_path(date)), "bytes": free_path(date).stat().st_size, "error": None,
-                "kept": [m["title"] for m in plan["marks"] if m["free"]], "cut": [m["title"] for m in plan["marks"] if not m["free"]],
-                "marks": plan["marks"], "premium_themes": n_prem, "upsell": upsell.exists()}
+                "kept": [m["title"] for m in marks if m["free"]], "cut": [m["title"] for m in marks if not m["free"]],
+                "marks": marks, "premium_themes": n_prem, "upsell": (AUDIO_DIR / "upsell.mp3").exists()}
     except Exception as e:  # noqa: BLE001
-        tmp.unlink(missing_ok=True)
         free_path(date).unlink(missing_ok=True)
         logger.warning(f"free audio not made for {date}: {e}")
         free = {"state": "error", "error": str(e)[:300]}
-    return _write_meta(date, free=free)
+    return _write_meta(date, free=free, produced=produced)
