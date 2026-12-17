@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Record — Housing at Noon</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="shortcut icon" href="/favicon.ico">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+.rec-box { border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin: 18px 0; background: var(--paper); }
+.rec-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+.rec-row select { font: inherit; font-size: 15px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; max-width: 100%; flex: 1 1 220px; }
+.rec-big { font-size: 18px; font-weight: 700; padding: 16px 26px; }
+.btn.rec-on { background: var(--red); border-color: var(--red); color: #fff; }
+#timer { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 110px; }
+#meter { height: 12px; background: var(--soft); border-radius: 6px; overflow: hidden; margin: 8px 0 2px; }
+#meterFill { height: 100%; width: 0; background: var(--blue); transition: width .08s linear; }
+#meterFill.hot { background: var(--red); }
+#result audio { width: 100%; margin: 10px 0; }
+.rec-state { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<div class="topbar"><div class="inner">
+  <span class="brand">Housing at Noon</span>
+  <span class="datelabel" id="dateLabel">Record</span>
+  <span class="spacer"></span>
+  <span class="chip" id="chip">Loading</span>
+</div></div>
+
+<div class="wrap">
+  <div class="banner" id="banner" hidden></div>
+  <p class="muted" style="margin-top:16px">Read the whole edition in one take. If you stumble, pause, then read the sentence again and carry on. When you stop, the recording uploads and is cleaned up here (silence trimmed, volume evened out). Nothing reaches readers until you press “Use this recording”. <a href="/">Back to the editor</a></p>
+
+  <div class="rec-box">
+    <div class="rec-row"><label for="mic" class="muted">Microphone</label><select id="mic"></select></div>
+    <div id="meter"><div id="meterFill"></div></div>
+    <p class="muted" id="meterNote" style="margin:0 0 8px">Choose the microphone and speak: the bar shows the level. Aim for about two-thirds; red means too loud.</p>
+    <div class="rec-row">
+      <button class="btn primary rec-big" id="btnRec">Record</button>
+      <button class="btn rec-big" id="btnPause" hidden>Pause</button>
+      <button class="btn rec-big" id="btnStop" hidden>Stop and upload</button>
+      <span id="timer">0:00</span>
+    </div>
+    <div class="rec-row"><label class="btn" for="fileIn">Upload an audio file instead</label><input type="file" id="fileIn" accept="audio/*,video/mp4,video/quicktime,.m4a,.wav,.mp3,.aif,.aiff" hidden></div>
+  </div>
+
+  <div class="rec-box" id="result" hidden>
+    <p class="rec-state" id="stateLine"></p>
+    <p class="muted" id="stateNote"></p>
+    <audio id="player" controls preload="none" hidden></audio>
+    <div class="rec-row">
+      <button class="btn primary" id="btnUse" hidden>Use this recording</button>
+      <button class="btn" id="btnUnuse" hidden>Take it back (hide from readers)</button>
+      <button class="btn danger" id="btnRemove" hidden>Delete this recording</button>
+    </div>
+  </div>
+</div>
+<script src="/static/record.js?v=20261217a"></script>
+</body></html>

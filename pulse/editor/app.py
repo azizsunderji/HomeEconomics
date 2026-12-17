@@ -884,3 +884,93 @@ def _resend_event_fresh(body: bytes) -> None:
         return
     import complaints
     threading.Thread(target=complaints.handle_webhook_event, args=(body,), daemon=True).start()
+
+
+# ── audio edition (owner, 17 Dec 2026): he records the edition, readers get a Listen button ─────────
+# audio.py holds the files, the ffmpeg step and the audience switch (NOON_AUDIO_AUDIENCE: all | paid).
+import audio  # noqa: E402
+
+
+def _audio_date(date: str) -> str:
+    date = drafts.today_et() if date == "today" else date
+    if not audio.DATE_RE.match(date):
+        raise HTTPException(status_code=404, detail="no such date")
+    return date
+
+
+def _audio_reader_ok(request: Request, date: str, k: str | None) -> bool:
+    """Owner always (to check a recording before approving it); readers when it is approved and, in paid mode, with the premium key."""
+    if _authed(request):
+        return audio.status(date).get("state") == "ready"
+    return audio.available(date) and (audio.audience() == "all" or auth.web_token_ok(k))
+
+
+@app.get("/record", response_class=HTMLResponse)
+def record_page(request: Request):
+    if not _authed(request):
+        return RedirectResponse("/login", status_code=303)
+    return HTMLResponse((STATIC / "record.html").read_text(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/audio/{date}")
+def audio_status(request: Request, date: str):
+    _require(request)
+    date = _audio_date(date)
+    return dict(audio.status(date), date=date, label=render.date_label(date), audience=audio.audience(),
+                listen_url=f"{paths.BASE_URL}/listen/{date}")
+
+
+@app.post("/api/audio/{date}")
+async def audio_upload(request: Request, date: str, file: UploadFile = File(...)):
+    """One raw recording (from the Record page or any audio file). Stored, then processed in a thread."""
+    _require(request)
+    date = _audio_date(date)
+    ext = (file.filename or "").rsplit(".", 1)[-1] if "." in (file.filename or "") else "webm"
+
+    def chunks():
+        while True:
+            c = file.file.read(1024 * 1024)
+            if not c:
+                return
+            yield c
+    try:
+        raw = audio.save_raw(date, ext, chunks())
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    audio.process_async(date, raw)
+    return dict(audio.status(date), date=date)
+
+
+@app.post("/api/audio/{date}/approve")
+def audio_approve(request: Request, date: str, body: dict = Body(default={})):
+    _require(request)
+    date = _audio_date(date)
+    try:
+        return dict(audio.approve(date, bool(body.get("on", True))), date=date)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.delete("/api/audio/{date}")
+def audio_delete(request: Request, date: str):
+    _require(request)
+    return audio.remove(_audio_date(date))
+
+
+@app.get("/audio/{name}")
+def audio_file(request: Request, name: str, k: str | None = None):
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})\.mp3$", name)
+    if not m or not _audio_reader_ok(request, m.group(1), k):
+        raise HTTPException(status_code=404, detail="no audio for that date")
+    return FileResponse(audio.mp3_path(m.group(1)), media_type="audio/mpeg",
+                        headers={"Cache-Control": "no-store" if _authed(request) else "private, max-age=3600"})
+
+
+@app.get("/listen/{date}", response_class=HTMLResponse)
+def listen(request: Request, date: str, k: str | None = None, src: str | None = None):
+    if not audio.DATE_RE.match(date) or not _audio_reader_ok(request, date, k):
+        raise HTTPException(status_code=404, detail="no audio for that date")
+    if not _authed(request):
+        import web
+        web.log_view("listen", date, None, src, None, auth.web_token_ok(k), request.headers.get("user-agent"))
+    return HTMLResponse(audio.listen_page(date, k if auth.web_token_ok(k) else None), headers={"Cache-Control": "no-store"})

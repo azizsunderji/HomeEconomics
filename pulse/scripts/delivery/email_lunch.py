@@ -1638,6 +1638,16 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
                       f'{_esc(TITLE)}</h1>')
 
     parts: list[str] = []
+    # Audio edition (owner, 17 Dec 2026): a plain Listen link under the date when the owner has recorded and approved
+    # the day's audio. editor/render.render_variants passes {"_listen": {tier: url}, "_listen_label": "12 min"};
+    # no key for this tier (social, or free once the audio is behind the paywall) means no link.
+    _listen_url = (briefing.get("_listen") or {}).get(tier) if isinstance(briefing.get("_listen"), dict) else None
+    listen_html = ""
+    if _listen_url:
+        _mins = briefing.get("_listen_label") or ""
+        listen_html = (f'<div style="font-family:{FONT}; font-size:16px; line-height:1.4; margin:14px 0 0 0;">'
+                       f'<a href="{_esc(_listen_url)}" style="{BODY_LINK_STYLE} font-weight:600;">&#9654;&nbsp;Listen to this edition</a>'
+                       f'<span style="color:{MUTED};">{("&nbsp;&nbsp;" + _esc(_mins)) if _mins else ""}</span></div>')
     parts.append(f"""<!DOCTYPE html>
 <html>
 <head>
@@ -1667,6 +1677,7 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
      replaced by <img src=WORDMARK_URL alt=TITLE width=WORDMARK_WIDTH>. -->
 {title_html}
 <div style="font-family:{FONT}; font-size:15px; color:{MUTED}; margin:0;">{_esc(date_line)}</div>
+{listen_html}
 """)
 
     # ── Standing banner (owner, 20 Oct 2026): why you get this, the free-edition note, and two quiet links ──

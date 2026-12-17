@@ -78,6 +78,14 @@ def render_variants(draft: dict) -> tuple[str, str, str]:
     """(premium_html, free_html, top_title) — same steps as the runner."""
     import auth
     draft = dict(with_pipeline_links(draft), _web_key=auth.web_token())  # premium "Read on the web" link
+    try:  # audio edition (17 Dec 2026): Listen link when the owner approved a recording; never blocks a render
+        import audio
+        urls = audio.listen_urls(str(draft.get("date") or "")[:10])
+        if urls:
+            draft["_listen"] = urls
+            draft["_listen_label"] = audio.minutes_label(audio.status(str(draft.get("date"))[:10]).get("duration") or 0)
+    except Exception:  # noqa: BLE001
+        pass
     premium_html, top, _n = render_lunch_html(draft, tier="premium")
     premium_html = scrub_archive_links(premium_html)
     free_raw, _t, _n2 = render_lunch_html(draft, tier="free")

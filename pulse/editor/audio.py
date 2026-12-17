@@ -1,0 +1,297 @@
+"""Audio edition (17 Dec 2026): the owner records himself reading the day's edition; readers get a
+Listen button at the top of the email that opens /listen/<date>.
+
+Owner's decisions (17 Dec 2026): no attachment and no public podcast; he records one raw take and all
+editing happens here; for the first weeks the audio is for ALL readers, and it goes behind the paywall
+in January 2027. That switch is NOON_AUDIO_AUDIENCE in ~/.noon_env: "all" (default) or "paid". In
+"paid" mode the page and the file need the premium web key (?k=, the same key as "Read on the web"),
+so only the premium email carries a working button.
+
+Files (NOON_AUDIO_DIR, default ~/work/noon/audio):
+  raw/<date>-<utc stamp>.<ext>   every upload, as recorded (kept, so an edit can be redone)
+  <date>.mp3                     the processed file (mono, -16 LUFS, silence cut at both ends)
+  <date>.json                    {state: processing|ready|error, approved, duration, bytes, error, updated}
+Nothing here touches the drafts DB. A reader sees audio only when state is ready AND approved is true;
+the email gets the button only then, so a send never waits for audio and never links to a missing file.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+
+import paths
+
+logger = logging.getLogger("noon.audio")
+
+AUDIO_DIR = Path(os.environ.get("NOON_AUDIO_DIR", str(Path.home() / "work" / "noon" / "audio")))
+RAW_DIR = AUDIO_DIR / "raw"
+MAX_BYTES = 300 * 1024 * 1024          # a 30-minute uncompressed WAV is about 160 MB
+MIN_FREE_BYTES = 2 * 1024 ** 3          # the server disk runs close to full; refuse rather than fill it
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+EXTS = {"webm", "mp4", "m4a", "mp3", "wav", "ogg", "aac", "flac", "aif", "aiff", "caf", "mov"}
+_LOCK = threading.Lock()
+
+# Cut rumble below the voice and bring the loudness to the level podcast apps expect. Silence at the two ends is cut
+# separately (_sound_span): ffmpeg's silenceremove filter hung on a take with no leading silence (17 Dec 2026).
+FILTER = "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11"
+
+
+def _sound_span(raw: Path) -> tuple[float, float | None]:
+    """(start, length) of the part between the first and the last sound, with a short margin; (0, None) = keep all."""
+    try:
+        err = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(raw), "-vn", "-af", "silencedetect=noise=-45dB:d=0.4",
+                              "-f", "null", "-"], capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL).stderr
+        total = _duration(raw)
+        if not total:  # a browser's webm has no duration in its header
+            t = re.findall(r"time=(\d+):(\d+):([\d.]+)", err)
+            total = int(t[-1][0]) * 3600 + int(t[-1][1]) * 60 + float(t[-1][2]) if t else 0.0
+        starts = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", err)]
+        ends = [float(x) for x in re.findall(r"silence_end: (-?[\d.]+)", err)]
+        begin = ends[0] if starts and starts[0] <= 0.05 and ends else 0.0
+        finish = starts[-1] if starts and len(starts) > len(ends) else (starts[-1] if starts and ends and total and ends[-1] >= total - 0.05 else total)
+        begin = max(0.0, begin - 0.25)
+        finish = min(total, finish + 0.5) if total else finish
+        if not total or finish - begin < 5:
+            return 0.0, None
+        return round(begin, 2), round(finish - begin, 2)
+    except Exception:  # noqa: BLE001
+        return 0.0, None
+
+
+def audience() -> str:
+    return "paid" if os.environ.get("NOON_AUDIO_AUDIENCE", "all").strip().lower() == "paid" else "all"
+
+
+def _meta_path(date: str) -> Path:
+    return AUDIO_DIR / f"{date}.json"
+
+
+def mp3_path(date: str) -> Path:
+    return AUDIO_DIR / f"{date}.mp3"
+
+
+def status(date: str) -> dict:
+    """What the record page shows. {state: none} when nothing has been uploaded for that date."""
+    if not DATE_RE.match(date):
+        return {"state": "none"}
+    try:
+        m = json.loads(_meta_path(date).read_text())
+    except (OSError, ValueError):
+        return {"state": "none"}
+    m.setdefault("approved", False)
+    return m
+
+
+def _write_meta(date: str, **kw) -> dict:
+    with _LOCK:
+        m = status(date)
+        m.update(kw)
+        m["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        tmp = _meta_path(date).with_suffix(".tmp")
+        tmp.write_text(json.dumps(m))
+        tmp.replace(_meta_path(date))
+        return m
+
+
+def available(date: str) -> bool:
+    """True when readers may hear this date's audio."""
+    m = status(date)
+    return m.get("state") == "ready" and bool(m.get("approved")) and mp3_path(date).exists()
+
+
+def free_space_ok() -> bool:
+    try:
+        return shutil.disk_usage(AUDIO_DIR).free >= MIN_FREE_BYTES
+    except OSError:
+        return False
+
+
+def save_raw(date: str, ext: str, chunks) -> Path:
+    """Write the upload to raw/. `chunks` yields bytes. Raises ValueError with a plain message."""
+    if not DATE_RE.match(date):
+        raise ValueError("bad date")
+    ext = ext.lower().lstrip(".")
+    if ext not in EXTS:
+        ext = "webm"
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    if not free_space_ok():
+        raise ValueError("the server disk is nearly full, so the recording was not saved")
+    dest = RAW_DIR / f"{date}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.{ext}"
+    n = 0
+    try:
+        with open(dest, "wb") as f:
+            for c in chunks:
+                n += len(c)
+                if n > MAX_BYTES:
+                    raise ValueError("the recording is over 300 MB")
+                f.write(c)
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+    if n < 2000:
+        dest.unlink(missing_ok=True)
+        raise ValueError("the recording is empty")
+    return dest
+
+
+def _duration(path: Path) -> float:
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                             capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL).stdout.strip()
+        return round(float(out), 1)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def process(date: str, raw: Path) -> dict:
+    """raw -> <date>.mp3. Blocking (a few seconds per minute of audio); call it from a thread."""
+    _write_meta(date, state="processing", approved=False, error=None, raw=raw.name)
+    tmp = AUDIO_DIR / f"{date}.tmp.mp3"
+    try:
+        begin, length = _sound_span(raw)
+        cut = ["-ss", str(begin)] + (["-t", str(length)] if length else [])
+        src = ["ffmpeg", "-nostdin", "-hide_banner", "-y", *cut, "-i", str(raw), "-vn"]
+        # pass 1 measures the loudness of the cut take; pass 2 applies one fixed gain (falls back to one pass)
+        norm = "loudnorm=I=-16:TP=-1.5:LRA=11"
+        try:
+            m1 = subprocess.run([*src, "-af", f"highpass=f=70,{norm}:print_format=json", "-f", "null", "-"],
+                                capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL).stderr
+            j = json.loads(m1[m1.rindex("{"):m1.rindex("}") + 1])
+            float(j["input_i"])
+            norm += (f":measured_I={j['input_i']}:measured_TP={j['input_tp']}:measured_LRA={j['input_lra']}"
+                     f":measured_thresh={j['input_thresh']}:offset={j['target_offset']}:linear=true")
+        except Exception:  # noqa: BLE001
+            pass
+        r = subprocess.run([*src, "-loglevel", "error", "-af", f"highpass=f=70,{norm}",
+                            "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "96k", str(tmp)],
+                           capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
+        if r.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 2000:
+            raise RuntimeError((r.stderr or "ffmpeg produced no audio").strip()[-300:])
+        dur = _duration(tmp)
+        if dur < 5:
+            raise RuntimeError("the recording has less than five seconds of sound")
+        tmp.replace(mp3_path(date))
+        m = _write_meta(date, state="ready", approved=False, duration=dur, bytes=mp3_path(date).stat().st_size, error=None)
+        logger.info(f"audio ready: {date} {dur}s {m['bytes']:,} bytes from {raw.name}")
+        return m
+    except Exception as e:  # noqa: BLE001
+        tmp.unlink(missing_ok=True)
+        logger.warning(f"audio processing failed for {date}: {e}")
+        return _write_meta(date, state="error", approved=False, error=str(e)[:300])
+
+
+def process_async(date: str, raw: Path) -> None:
+    _write_meta(date, state="processing", approved=False, error=None, raw=raw.name)
+    threading.Thread(target=process, args=(date, raw), daemon=True).start()
+
+
+def approve(date: str, on: bool = True) -> dict:
+    m = status(date)
+    if m.get("state") != "ready":
+        raise ValueError("there is no finished recording for that date")
+    return _write_meta(date, approved=bool(on))
+
+
+def remove(date: str) -> dict:
+    """Take the audio down (the raw uploads stay in raw/)."""
+    mp3_path(date).unlink(missing_ok=True)
+    _meta_path(date).unlink(missing_ok=True)
+    return {"state": "none"}
+
+
+def listen_urls(date: str) -> dict:
+    """{tier: url} for the email's Listen button; {} when there is no approved audio. In "paid" mode only
+    the premium email gets a link, and it carries the premium web key."""
+    if not date or not available(date):
+        return {}
+    base = f"{paths.BASE_URL}/listen/{date}"
+    if audience() == "paid":
+        import auth
+        return {"premium": f"{base}?k={auth.web_token()}"}
+    return {"premium": base, "free": base}
+
+
+def minutes_label(seconds: float) -> str:
+    m = max(1, int(round((seconds or 0) / 60)))
+    return f"{m} min"
+
+
+# ── the public page ─────────────────────────────────────────────────────
+
+def listen_page(date: str, key: str | None, src: str = "") -> str:
+    """One big play button, speed buttons, lock-screen controls (Media Session), a link to the text."""
+    import html as h
+    import render
+    m = status(date)
+    label = render.date_label(date)
+    q = f"?k={h.escape(key, quote=True)}" if key else ""
+    read = f"{paths.BASE_URL}/e/{date}{q}"
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Listen: Housing at Noon, {h.escape(label)}</title>
+<meta name="robots" content="noindex"><link rel="icon" href="/favicon.ico">
+<style>
+body {{ margin:0; background:#F6F7F3; color:#3D3733; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; }}
+.w {{ max-width:520px; margin:0 auto; padding:36px 24px 60px; box-sizing:border-box; }}
+h1 {{ font-size:28px; line-height:1.2; margin:0 0 6px; letter-spacing:-0.4px; }}
+.d {{ font-size:16px; color:#777; margin:0 0 28px; }}
+#play {{ display:block; width:100%; font:inherit; font-size:20px; font-weight:700; padding:20px; border:0; border-radius:10px; background:#3D3733;
+  color:#fff; cursor:pointer; box-shadow:0 3px 0 rgba(0,0,0,.3); transition:transform .05s, background .15s; }}
+#play:active {{ transform:translateY(3px); box-shadow:none; }}
+#play.on {{ background:#0BB4FF; }}
+#bar {{ width:100%; margin:26px 0 4px; accent-color:#0BB4FF; }}
+.t {{ display:flex; justify-content:space-between; font-size:14px; color:#777; font-variant-numeric:tabular-nums; }}
+.row {{ display:flex; gap:10px; margin:22px 0 0; flex-wrap:wrap; }}
+.row button {{ flex:1 1 60px; font:inherit; font-size:16px; font-weight:600; padding:12px 6px; border:1px solid #3D3733; border-radius:8px; background:#fff;
+  color:#3D3733; cursor:pointer; }}
+.row button:active {{ transform:translateY(2px); }}
+.row button.on {{ background:#0BB4FF; border-color:#0BB4FF; color:#fff; }}
+.l {{ margin:34px 0 0; font-size:16px; }} .l a {{ color:#3D3733; font-weight:600; }}
+</style></head><body><div class="w">
+<h1>Housing at Noon</h1><p class="d">{h.escape(label)} &middot; read by Aziz Sunderji &middot; {minutes_label(m.get("duration") or 0)}</p>
+<button id="play">Play</button>
+<input id="bar" type="range" min="0" max="1000" value="0" aria-label="Position">
+<div class="t"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+<div class="row"><button id="back">&minus;15 s</button><button id="fwd">+30 s</button></div>
+<div class="row" id="speeds"><button data-r="1" class="on">1&times;</button><button data-r="1.25">1.25&times;</button><button data-r="1.5">1.5&times;</button><button data-r="2">2&times;</button></div>
+<p class="l"><a href="{read}">Read this edition</a></p>
+<audio id="a" preload="metadata" src="/audio/{date}.mp3{q}"></audio>
+</div><script>
+(function () {{
+  var a = document.getElementById('a'), p = document.getElementById('play'), bar = document.getElementById('bar');
+  var KEY = 'noon-audio-{date}', fmt = function (s) {{ s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }};
+  function paint() {{ p.textContent = a.paused ? (a.currentTime > 1 ? 'Resume' : 'Play') : 'Pause'; p.classList.toggle('on', !a.paused); }}
+  p.addEventListener('click', function () {{ if (a.paused) a.play(); else a.pause(); }});
+  a.addEventListener('play', paint); a.addEventListener('pause', paint); a.addEventListener('ended', function () {{ try {{ localStorage.removeItem(KEY); }} catch (e) {{}} paint(); }});
+  a.addEventListener('loadedmetadata', function () {{
+    document.getElementById('dur').textContent = fmt(a.duration);
+    try {{ var t = parseFloat(localStorage.getItem(KEY)); if (t > 5 && t < a.duration - 10) a.currentTime = t; }} catch (e) {{}}
+    paint();
+  }});
+  a.addEventListener('timeupdate', function () {{
+    document.getElementById('cur').textContent = fmt(a.currentTime);
+    if (a.duration && !bar.matches(':active')) bar.value = Math.round(1000 * a.currentTime / a.duration);
+    try {{ localStorage.setItem(KEY, String(a.currentTime)); }} catch (e) {{}}
+  }});
+  bar.addEventListener('input', function () {{ if (a.duration) a.currentTime = a.duration * bar.value / 1000; }});
+  document.getElementById('back').addEventListener('click', function () {{ a.currentTime = Math.max(0, a.currentTime - 15); }});
+  document.getElementById('fwd').addEventListener('click', function () {{ a.currentTime = Math.min(a.duration || 1e9, a.currentTime + 30); }});
+  var rate = 1; try {{ rate = parseFloat(localStorage.getItem('noon-audio-rate')) || 1; }} catch (e) {{}}
+  function setRate(r) {{ rate = r; a.playbackRate = r; [].forEach.call(document.querySelectorAll('#speeds button'), function (b) {{ b.classList.toggle('on', parseFloat(b.dataset.r) === r); }});
+    try {{ localStorage.setItem('noon-audio-rate', String(r)); }} catch (e) {{}} }}
+  document.getElementById('speeds').addEventListener('click', function (ev) {{ var r = parseFloat(ev.target.dataset && ev.target.dataset.r); if (r) setRate(r); }});
+  a.addEventListener('play', function () {{ a.playbackRate = rate; }}); setRate(rate);
+  if ('mediaSession' in navigator) {{
+    navigator.mediaSession.metadata = new MediaMetadata({{ title: 'Housing at Noon, {h.escape(label)}', artist: 'Aziz Sunderji', album: 'Housing at Noon' }});
+    navigator.mediaSession.setActionHandler('seekbackward', function () {{ a.currentTime = Math.max(0, a.currentTime - 15); }});
+    navigator.mediaSession.setActionHandler('seekforward', function () {{ a.currentTime = Math.min(a.duration || 1e9, a.currentTime + 30); }});
+  }}
+}})();
+</script></body></html>"""
