@@ -542,7 +542,8 @@ def draw_panel(o: list, p: Panel, x0: float, x1: float, top: float, bot: float) 
         o.append(_halo(xv + 12, yc + 19, vs, 20, 700, INK))
 
 
-def hbar_panel(o: list, items: list, x0, x1, top, heading, sub, vfmt, highlight=(), height: float | None = None) -> float:
+def hbar_panel(o: list, items: list, x0, x1, top, heading, sub, vfmt, highlight=(), height: float | None = None,
+               refs: dict | None = None) -> float:
     """Horizontal bars, one row per (label, value) in the order given: bars extend from an axis line at zero, one bold
     value at each bar's end, category names in a column right of the axis (and of any positive bars). Thick bars that
     almost touch. `height` (optional) is the panel height to fill. Returns the bottom y."""
@@ -552,6 +553,9 @@ def hbar_panel(o: list, items: list, x0, x1, top, heading, sub, vfmt, highlight=
     n = len(items)
     vals = [v for _, v in items]
     neg, pos = min(0.0, min(vals)), max(0.0, max(vals))
+    refs = {k: float(v) for k, v in (refs or {}).items() if v is not None and v == v}
+    if refs and neg >= 0:      # reference ticks (owner, 17 Dec 2026): the scale must reach the furthest tick
+        pos = max(pos, max(refs.values()))
     name_w = max(_tw(nm, 20, 500 if nm in highlight else 400) for nm, _ in items)
     val_w = max(_tw(vfmt(v), 20, 700) for v in vals) + 10
     if neg < 0:
@@ -584,6 +588,17 @@ def hbar_panel(o: list, items: list, x0, x1, top, heading, sub, vfmt, highlight=
             o.append(_T(ax + w + 10, ty, vfmt(v), 20, 700, INK))
         nx = x0 if neg >= 0 else (names_x if pos > 0 else max(names_x, ax + 12))
         o.append(_T(nx, ty, name, 20, 500 if name in highlight else 400, INK))
+        if name in refs and neg >= 0:
+            # the typical level: a black tick taller than the bar, its number beside it (regular weight; the bar's
+            # own value stays the bold one). The number moves left of the tick when it would run into the bar's value.
+            rx = ax + refs[name] * scale
+            o.append(f'<line x1="{rx:.1f}" y1="{y - 7:.1f}" x2="{rx:.1f}" y2="{y + bh + 7:.1f}" stroke="{INK}" stroke-width="3"/>')
+            lab = vfmt(refs[name])
+            val_end = ax + w + 10 + _tw(vfmt(v), 20, 700)
+            if rx > val_end + 14 or rx < ax + w - _tw(lab, 20, 400) - 20:
+                o.append(_T(rx + 9, ty, lab, 20, 400, INK))
+            else:
+                o.append(_T(max(rx + 9, val_end + 14), ty, lab, 20, 400, INK))
     yb = top + (n - 1) * stepy + bh
     o.append(f'<line x1="{ax:.1f}" y1="{top:.1f}" x2="{ax:.1f}" y2="{yb:.1f}" stroke="{INK}" stroke-width="1.2"/>')
     return yb
@@ -598,6 +613,7 @@ class HBars:
     sub: str = ""
     vfmt: Callable = None
     highlight: tuple = ()
+    refs: dict = None             # name -> reference value, drawn as a black tick with its number (e.g. a long-run average)
 
 
 # ── bubble strip (owner, 21 Oct 2026, on the Case-Shiller metro bars: "why don't you make them bubbles on a
@@ -847,7 +863,7 @@ def compose(title: str, rows: list, source_lines: list, extra: Callable | None =
             w = avail * f
             if isinstance(p, HBars):
                 hbar_panel(o, p.items, x, x + w, top, p.heading, p.sub, p.vfmt or _signed, p.highlight,
-                           height=bot + XLAB - top)
+                           height=bot + XLAB - top, refs=p.refs)
             elif isinstance(p, Strip):
                 bubble_strip(o, p, x, x + w, y, y + r.height)
             elif isinstance(p, RankBars):
@@ -1949,15 +1965,20 @@ def b_nahb_hmi():
     comps = sorted([(nm, float(s.iloc[-1])) for nm, s in (("Current sales", ps), ("Next six months", n6),
                                                           ("Buyer traffic", tr)) if s.index[-1] == t],
                    key=lambda kv: -kv[1])
+    # owner, 17 Dec 2026: this month's components need their typical level beside them -> each one's average over the
+    # whole history (since 1985), as a black tick on its row
+    avgs = {nm: float(s.mean()) for nm, s in (("Current sales", ps), ("Next six months", n6), ("Buyer traffic", tr))}
     rows = [Row([Panel(_level(h, "2000-01"), "Housing Market Index", "seasonally adjusted", ref=50, show_key=False),
-                 HBars(comps, f"Components in {MONTHS[t.month - 1]}", vfmt=lambda v: f"{v:.0f}")], ROW_ONE)]
+                 HBars(comps, f"Components vs. average since {h.index[0].year}", "",
+                       vfmt=lambda v: f"{v:.0f}", refs=avgs)], ROW_ONE)]
     v = h.iloc[-1]
     verb = "rose" if d > 0 else "fell" if d < 0 else "held"
     title = f"Builder confidence {verb} {'at' if verb == 'held' else 'to'} {v:.0f} in {MONTHS[t.month - 1]}"
     prev = h.iloc[-2] if len(h) > 1 else float("nan")
     cap = (f"The NAHB/Wells Fargo Housing Market Index was {v:.0f} in {month_year(t)} ({prev:.0f} the month before); "
-           f"current sales {ps.iloc[-1]:.0f}, sales expectations for the next six months {n6.iloc[-1]:.0f}, buyer "
-           f"traffic {tr.iloc[-1]:.0f}.")
+           f"current sales {ps.iloc[-1]:.0f} (average since {h.index[0].year}: {avgs['Current sales']:.0f}), sales "
+           f"expectations for the next six months {n6.iloc[-1]:.0f} (average {avgs['Next six months']:.0f}), buyer "
+           f"traffic {tr.iloc[-1]:.0f} (average {avgs['Buyer traffic']:.0f}).")
     src = "Source: NAHB/Wells Fargo. Above 50, more builders say good than poor."
     return rows, None, 0, t, title, cap, src
 
