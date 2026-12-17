@@ -206,6 +206,21 @@ def _cap_title(t: str) -> str:
     return t[:1].upper() + t[1:]
 
 
+def _listen_line(briefing: dict, src: str) -> str:
+    """The audio edition, for public readers: the free recording's page. "" when the day has no free recording."""
+    try:
+        import audio
+        date = str(briefing.get("date") or "")[:10]
+        url = audio.listen_urls(date).get("free")
+        if not url or "?" in url:                # never a link that carries the premium key
+            return ""
+        mins = (audio.listen_labels(date) or {}).get("free") or ""
+        return (f'<p><a href="{_html.escape(url + "?src=" + src, quote=True)}">▶ Listen to this edition</a>'
+                + (f" ({_html.escape(mins)})" if mins else "") + "</p>")
+    except Exception:  # noqa: BLE001 - audio must never block the article
+        return ""
+
+
 def build_article(briefing: dict, src: str = "linkedin") -> Article:
     """Pure function: the Noon draft JSON -> LinkedIn article (title, body HTML, image list, cover).
     Every external source link (body text and image hyperlinks) points at the upgrade wall, tagged ?src=`src`."""
@@ -272,7 +287,12 @@ def build_article(briefing: dict, src: str = "linkedin") -> Article:
     for im in ctx.images:
         walled = _wall_links(f'<a href="{_html.escape(im["link"], quote=True)}">x</a>', briefing, src)
         im["link"] = _html.unescape(re.search(r'href="([^"]*)"', walled).group(1))
-    return Article(title=title, html=_wall_links("".join(parts), briefing, src), images=ctx.images, cover_url=cover,
+    html = _wall_links("".join(parts), briefing, src)
+    listen = _listen_line(briefing, src)
+    if listen:                                   # after the about line (the first paragraph); added after the wall pass
+        cut = html.find("</p>") + 4
+        html = html[:cut] + listen + html[cut:]
+    return Article(title=title, html=html, images=ctx.images, cover_url=cover,
                    n_free=len(shown), n_premium=len(withheld))
 
 
