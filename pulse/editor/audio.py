@@ -633,8 +633,8 @@ MUSIC_FADE = 7.0        # the music is gone this many seconds after he starts sp
 OPEN_UNDER = 9.0        # seconds of the jingle's end under the last words of the standfirst
 OPEN_AFTER = 9.0        # seconds it plays on before theme 1 (no separator sound after it)
 OUTRO_UNDER = 8.0       # seconds of the jingle (from its beginning) under his last words
-OUTRO_AFTER = 35.0      # seconds it runs on after he stops; the last OUTRO_FADE fade out
-OUTRO_FADE = 5.0
+OUTRO_AFTER = 15.0      # seconds it runs on after he stops (owner: 15), the last OUTRO_FADE of them fading out
+OUTRO_FADE = 4.0
 MUSIC_GAIN = 0.5
 SEP_GAIN = 0.6          # the separator sits about 10 dB under the voice
 
@@ -699,7 +699,9 @@ def _render(date: str, opening: tuple[float, float] | None, themes: list[tuple[f
             labels.append(f"[t{k}]")
             ol = min(OUTRO_UNDER + OUTRO_AFTER, jd)
             ovol = f"if(lt(t,{OUTRO_UNDER}),0.22*min(1,t/4),0.22+0.78*min(1,(t-{OUTRO_UNDER})/1.5))"
-            chains.append(f"[{j_idx}:a]{mono},atrim=0:{ol:.2f},asetpts=PTS-STARTPTS,volume='{ovol}':eval=frame,"
+            inputs += ["-i", str(jingle)]                              # its own read of the file (sharing the first one left this part silent)
+            o_idx, n_in = n_in, n_in + 1
+            chains.append(f"[{o_idx}:a]{mono},atrim=0:{ol:.2f},asetpts=PTS-STARTPTS,volume='{ovol}':eval=frame,"
                           f"afade=t=out:st={ol - OUTRO_FADE:.2f}:d={OUTRO_FADE},volume={MUSIC_GAIN}[om]")
             chains.append(f"[0:a]atrim=start={cut:.2f}:end={b_eff:.2f},asetpts=PTS-STARTPTS,apad=whole_dur={ol:.2f}[tail]")
             chains.append(f"[om][tail]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,atrim=0:{ol:.2f}[outro]")
