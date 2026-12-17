@@ -341,8 +341,8 @@ button {{ font:inherit; color:inherit; background:none; border:0; border-radius:
 #bar {{ -webkit-appearance:none; appearance:none; display:block; width:100%; height:24px; margin:28px 0 0; background:transparent; cursor:pointer; }}
 #bar::-webkit-slider-runnable-track {{ height:2px; background:#3D3733; }}
 #bar::-moz-range-track {{ height:2px; background:#3D3733; }}
-#bar::-webkit-slider-thumb {{ -webkit-appearance:none; width:4px; height:22px; margin-top:-10px; background:#0BB4FF; border:0; border-radius:0; }}
-#bar::-moz-range-thumb {{ width:4px; height:22px; background:#0BB4FF; border:0; border-radius:0; }}
+#bar::-webkit-slider-thumb {{ -webkit-appearance:none; width:16px; height:16px; margin-top:-7px; background:#0BB4FF; border:0; border-radius:50%; }}
+#bar::-moz-range-thumb {{ width:16px; height:16px; background:#0BB4FF; border:0; border-radius:50%; }}
 .t {{ display:flex; justify-content:space-between; font-size:14px; color:#6f6a66; font-variant-numeric:tabular-nums; margin-top:2px; }}
 .row {{ display:flex; margin:34px 0 0; border-top:1px solid #dfe3e6; border-bottom:1px solid #dfe3e6; }}
 .row + .row {{ margin-top:0; border-top:0; }}
@@ -505,13 +505,38 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
     idx = [i for i, t in enumerate(spoken) if t]                      # transcript words that are words
     seq = [spoken[i] for i in idx]
     lo, total = 0, words[-1]["e"]
-    for m in marks:
+    # his spoken signposts: "Theme number three ..." and "Paper of the day"
+    ORD = {w: n + 1 for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
+    said, paper_said = {}, []
+    for i in range(len(words) - 2):
+        if spoken[i] == "theme" and spoken[i + 1] == "number":
+            raw3 = re.sub(r"[^a-z0-9]", "", _fold(words[i + 2]["w"]))
+            num = ORD.get(raw3) or (int(raw3) if raw3.isdigit() and 0 < int(raw3) <= 30 else None)
+            if num:
+                said.setdefault(num, []).append(i)
+        if spoken[i] == "paper" and spoken[i + 1] == "of" and i + 3 < len(words) and spoken[i + 3] == "day":
+            paper_said.append(i)
+    last_wi = -1
+    for n_theme, m in enumerate(marks, 1):
         if len(m["anchor"]) < 3:
             raise RuntimeError(f"the theme “{m['title']}” has too little text to find in the recording")
         j, score = _locate(m["anchor"], seq, lo)
-        if score < 0.5:
+        is_paper = m["title"].startswith("Paper: ")
+        cands = paper_said if is_paper else said.get(n_theme, [])
+        spoken_at = next((p for p in cands if p > last_wi), None)
+        if score < 0.5 and spoken_at is None:
             raise RuntimeError(f"could not find where “{m['title']}” starts in the recording (best match {score:.0%})")
         wi = idx[j]
+        if spoken_at is not None and (score < 0.5 or spoken_at <= wi):
+            wi = spoken_at                                         # start where he announces it
+            j = next((q for q, v in enumerate(idx) if v >= wi), j)
+            score = max(score, 0.5)
+            m["start"] = round((words[wi - 1]["e"] + words[wi]["s"]) / 2, 2) if wi > 0 else 0.0
+            m["score"] = round(score, 2)
+            m["said"] = True
+            last_wi = wi
+            lo = j + 3
+            continue
         near = [k for k in range(max(1, wi - 2), min(len(words), wi + 3))]
         gap = lambda k: words[k]["s"] - words[k - 1]["e"]
         if near:
@@ -529,6 +554,7 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
         # cut in the middle of the pause before the theme's first word
         m["start"] = round((words[wi - 1]["e"] + words[wi]["s"]) / 2, 2) if wi > 0 else 0.0
         m["score"] = round(score, 2)
+        last_wi = wi
         lo = j + 3
     keep, cur = [], 0.0                                              # the opening before the first theme is always kept
     bounds = [m["start"] for m in marks] + [total + 1.0]
