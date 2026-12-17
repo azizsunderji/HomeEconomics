@@ -221,7 +221,12 @@ def process(date: str, raw: Path) -> dict:
                         free={"state": "processing"})
         logger.info(f"audio ready: {date} {dur}s {m['bytes']:,} bytes from {raw.name}")
         try:                                                      # long pauses out before the versions are cut
-            t = tighten_pauses(date)
+            t = {"pauses": 0, "removed": 0.0}
+            for _ in range(3):
+                one = tighten_pauses(date)
+                t = {"pauses": t["pauses"] + one["pauses"], "removed": round(t["removed"] + one["removed"], 1)}
+                if not one["pauses"]:
+                    break
             _write_meta(date, tightened=t, duration=_duration(voice_path(date)))
         except Exception as e:  # noqa: BLE001
             logger.warning(f"pauses not tightened for {date}: {e}")
@@ -495,7 +500,7 @@ def _locate(anchor: list[str], spoken: list[str], lo: int) -> tuple[int, float]:
     return max(lo, best_i), best
 
 
-MAX_PAUSE, PAUSE_AFTER, PAUSE_BEFORE = 1.5, 0.6, 0.45
+MAX_PAUSE, PAUSE_AFTER, PAUSE_BEFORE = 1.5, 0.45, 0.45   # a silence over 1.5 s keeps 0.45 s of itself at each end
 
 
 def tighten_pauses(date: str) -> dict:
@@ -503,11 +508,12 @@ def tighten_pauses(date: str) -> dict:
     {"pauses": n, "removed": seconds}. The cached transcript is shifted to the new timing."""
     v = voice_path(date)
     words = transcribe(date)
-    cuts = []
-    for i in range(1, len(words)):
-        e, st = words[i - 1]["e"], words[i]["s"]
-        if st - e > MAX_PAUSE:
-            cuts.append((round(e + PAUSE_AFTER, 3), round(st - PAUSE_BEFORE, 3)))
+    # measured silences, not transcript times (a word's end in the transcript can be half a second early)
+    e = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(v), "-af", f"silencedetect=noise=-35dB:d={MAX_PAUSE}", "-f", "null", "-"],
+                       capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL).stderr
+    st = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", e)]
+    en = [float(x) for x in re.findall(r"silence_end: (-?[\d.]+)", e)]
+    cuts = [(round(a0 + PAUSE_AFTER, 3), round(a1 - PAUSE_BEFORE, 3)) for a0, a1 in zip(st, en) if a0 > 0.5 and a1 - a0 > PAUSE_AFTER + PAUSE_BEFORE + 0.3]
     if not cuts:
         return {"pauses": 0, "removed": 0.0}
     keep, cur = [], 0.0
@@ -577,8 +583,8 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
         if spoken_at is not None and (score < 0.5 or spoken_at <= wi):
             wi = spoken_at                                         # start where he announces it
             for _ in range(8):                                     # ... including lead-in words said in the same breath ("And finally, today's ...")
-                if wi <= 0 or words[wi]["s"] - words[wi - 1]["e"] >= 0.45:
-                    break
+                if wi <= 0 or words[wi]["s"] - words[wi - 1]["e"] >= 0.45 or words[wi]["w"].strip()[:1].isupper():
+                    break                                          # a pause, or the capital that opens his sentence
                 wi -= 1
             else:
                 wi = spoken_at                                     # no pause within eight words: leave it at the announcement
