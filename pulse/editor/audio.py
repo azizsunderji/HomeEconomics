@@ -337,9 +337,9 @@ def listen_page(date: str, key: str | None, src: str = "", version: str = "full"
 * {{ box-sizing:border-box; }}
 body {{ margin:0; background:#fff; color:#3D3733; font-family:"ABC Oracle Edu",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; }}
 .w {{ max-width:560px; margin:0 auto; padding:0 20px 72px; }}
-.top {{ font-weight:700; font-size:15px; letter-spacing:-0.01em; padding:18px 0 16px; border-bottom:1px solid #3D3733; }}
+.top {{ font-weight:400; font-size:15px; letter-spacing:-0.01em; padding:18px 0 16px; border-bottom:1px solid #3D3733; }}
 h1 {{ font-size:34px; line-height:1.12; font-weight:700; letter-spacing:-0.02em; margin:44px 0 10px; }}
-.d {{ font-size:15px; color:#6f6a66; margin:0 0 40px; }}
+.d {{ font-size:15px; font-weight:400; color:#6f6a66; margin:0 0 40px; }}
 button {{ font:inherit; color:inherit; background:none; border:0; border-radius:0; padding:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }}
 #play {{ display:block; width:100%; height:60px; background:#3D3733; color:#fff; font-size:18px; font-weight:700; letter-spacing:-0.01em; text-align:left; padding:0 20px; }}
 #play.on {{ background:#0BB4FF; }}
