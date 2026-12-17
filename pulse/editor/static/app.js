@@ -927,6 +927,7 @@
 
   // ── load ──────────────────────────────────────────────────────────
   function load(data) {
+    window.noonDate = data.date; document.dispatchEvent(new CustomEvent('noon:date', { detail: data.date }));   // recbar.js
     state.date = data.date; state.json = data.json; state.dirty = false; state.blocked = false;
     applyMeta(data);
     $('#dateLabel').textContent = data.date_label;

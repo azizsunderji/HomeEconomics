@@ -8,7 +8,7 @@
 html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 17px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
 a { color: var(--ink); }
 button { font: inherit; color: inherit; }
-.wrap { max-width: 680px; margin: 0 auto; padding: 0 16px 120px 16px; }
+.wrap { max-width: 680px; margin: 0 auto; padding: 0 16px 170px 16px; }
 
 /* top bar */
 .topbar { position: sticky; top: 0; z-index: 5; background: var(--paper); border-bottom: 1px solid var(--line); }
@@ -229,3 +229,18 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .rich figure.img div.cap { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.4em; cursor: text; -webkit-user-select: text; user-select: text; }
 .rich figure.img div.cap:empty::before { content: attr(data-placeholder); color: #b8b3ae; }
 .rich figure.img div.cap a { color: var(--ink); }
+
+/* recorder strip in the bottom bar (recbar.js, 17 Dec 2026) */
+.recbar { border-bottom: 1px solid var(--line); }
+.recbar .rb-inner { max-width: 680px; margin: 0 auto; padding: 6px 16px; display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; min-height: 34px; }
+.recbar .btn { padding: 5px 10px; font-size: 13px; white-space: nowrap; flex: 0 0 auto; }
+.recbar .rb-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--red); margin-right: 6px; vertical-align: 0; }
+.recbar[data-mode="rec"] .rb-stop { background: var(--red); border-color: var(--red); color: #fff; }
+.recbar .rb-time { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 44px; }
+.recbar[data-mode="rec"] .rb-time { color: var(--red); }
+.recbar .rb-meter { flex: 1 1 60px; min-width: 40px; height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; }
+.recbar #rbFill { display: block; height: 100%; width: 0; background: var(--blue); }
+.recbar #rbFill.hot { background: var(--red); }
+.recbar select { flex: 0 1 150px; min-width: 0; max-width: 150px; font: inherit; font-size: 12px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: inherit; }
+.recbar .rb-msg { flex: 0 1 auto; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.recbar .rb-msg.err { color: var(--red); cursor: pointer; } .recbar .rb-msg.ok { color: var(--green, #67A275); font-weight: 700; }

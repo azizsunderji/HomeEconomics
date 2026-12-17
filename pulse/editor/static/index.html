@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Housing at Noon — editor</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/static/favicon.png" sizes="64x64" type="image/png"><link rel="shortcut icon" href="/favicon.ico">
-<link rel="stylesheet" href="/static/style.css?v=20261208boldItalic"></head>
+<link rel="stylesheet" href="/static/style.css?v=20261217recbar"></head>
 <body>
 <div class="topbar"><div class="inner">
   <span class="brand">Housing at Noon</span>
@@ -58,19 +58,34 @@
   <p class="muted" id="footnote"></p>
 </div>
 
-<div class="actions"><div class="inner">
+<div class="actions">
+<div class="recbar" id="recbar" data-mode="idle"><div class="rb-inner">
+  <button class="btn rb-rec" id="rbRec" title="Record the audio edition"><span class="rb-dot"></span>Rec</button>
+  <button class="btn" id="rbPause" hidden>Pause</button>
+  <button class="btn rb-stop" id="rbStop" hidden>Stop</button>
+  <span class="rb-time" id="rbTime" hidden>0:00</span>
+  <span class="rb-meter"><span id="rbFill"></span></span>
+  <select id="rbMic" title="Microphone"><option value="">Microphone</option></select>
+  <button class="btn" id="rbPlayFull" hidden></button>
+  <button class="btn" id="rbPlayFree" hidden></button>
+  <button class="btn primary" id="rbUse" hidden title="Make this recording live: the email gets a Listen link">Use</button>
+  <button class="btn" id="rbHide" hidden title="Hide this recording from readers">Hide</button>
+  <span class="rb-msg" id="rbMsg"></span>
+  <audio id="rbAudio" preload="none"></audio>
+</div></div>
+<div class="inner">
   <button class="btn" id="btnPreviewFree">Preview free</button>
   <button class="btn" id="btnPreviewPremium">Preview premium</button>
   <button class="btn" id="btnPdf">PDF</button>
   <button class="btn" id="btnCards">Cards</button>
-  <a class="btn" href="/record">Record audio</a>
   <button class="btn" id="btnTestFree">Email me free</button>
   <button class="btn" id="btnTestPremium">Email me premium</button>
 </div></div>
 
 <!-- shared by every Image button: opens the camera roll / files on a phone -->
 <input type="file" id="imgFile" accept="image/*,.heic,.heif" hidden>
-<script src="/static/app.js?v=20261215pasteLinks"></script>
+<script src="/static/app.js?v=20261217recbar"></script>
+<script src="/static/recbar.js?v=20261217a"></script>
 <script src="/static/vendor/nspell-2.1.5.min.js"></script>
 <script src="/static/spellrules.js?v=20261028"></script>
 <script src="/static/spell.js?v=20261028"></script>
