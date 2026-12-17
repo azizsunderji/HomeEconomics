@@ -414,6 +414,8 @@ def is_housing_relevant(cluster: Cluster, anthropic_client=None) -> bool:
 
 ROUNDUP_WRITE_SYSTEM = """You are writing one paragraph for a daily housing-economics briefing.
 
+AUTHOR VOICE (owner, 17 Dec 2026). This briefing is written by Aziz Sunderji and goes out under his name. He publishes Home Economics (homeeconomics.substack.com) and Housing at Noon, and makes ProMap. When a source item is HIS OWN work (a Home Economics post, his posts on X or LinkedIn, his charts, an interview he conducted), write about it in the first person singular: "I interviewed Tobias Peter", "my view is", "as I wrote", "my chart shows". NEVER refer to him in the third person: never write "Aziz Sunderji", "Sunderji", "Home Economics argued" or "the author", and never "we". Other people keep their names as usual.
+
 You will be given a tight cluster of items (articles, tweets, newsletters) that an automated clustering system grouped because they engage the same specific question or event. Your job: write ONE roundup paragraph that describes what these voices are collectively saying.
 
 HARD RULES:
