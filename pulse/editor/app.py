@@ -898,11 +898,14 @@ def _audio_date(date: str) -> str:
     return date
 
 
-def _audio_reader_ok(request: Request, date: str, k: str | None) -> bool:
-    """Owner always (to check a recording before approving it); readers when it is approved and, in paid mode, with the premium key."""
-    if _authed(request):
-        return audio.status(date).get("state") == "ready"
-    return audio.available(date) and (audio.audience() == "all" or auth.web_token_ok(k))
+def _audio_version(request: Request, date: str, k: str | None, which: str | None = None) -> str | None:
+    """"full", "free" or None. The signed-in owner can ask for either file before approving (?which=); a reader gets
+    the full take with the premium key (or when the audience is "all"), the free cut otherwise (audio.version_for)."""
+    if _authed(request) and which in ("full", "free"):
+        return audio.version_for(date, True, which)
+    if _authed(request) and not audio.available(date):
+        return audio.version_for(date, True, "full")
+    return audio.version_for(date, auth.web_token_ok(k))
 
 
 @app.get("/record", response_class=HTMLResponse)
@@ -946,9 +949,20 @@ def audio_approve(request: Request, date: str, body: dict = Body(default={})):
     _require(request)
     date = _audio_date(date)
     try:
-        return dict(audio.approve(date, bool(body.get("on", True))), date=date)
+        on = bool(body.get("on", True))
+        if on:   # the draft's free/premium split may have changed since the recording was cut
+            audio.refresh_free(date)
+        return dict(audio.approve(date, on), date=date)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/audio/{date}/recut")
+def audio_recut(request: Request, date: str):
+    """Cut the free version again from the same take, against the draft as it is now."""
+    _require(request)
+    date = _audio_date(date)
+    return dict(audio.refresh_free(date), date=date)
 
 
 @app.delete("/api/audio/{date}")
@@ -958,19 +972,21 @@ def audio_delete(request: Request, date: str):
 
 
 @app.get("/audio/{name}")
-def audio_file(request: Request, name: str, k: str | None = None):
+def audio_file(request: Request, name: str, k: str | None = None, which: str | None = None):
     m = re.match(r"^(\d{4}-\d{2}-\d{2})\.mp3$", name)
-    if not m or not _audio_reader_ok(request, m.group(1), k):
+    ver = _audio_version(request, m.group(1), k, which) if m else None
+    if not ver:
         raise HTTPException(status_code=404, detail="no audio for that date")
-    return FileResponse(audio.mp3_path(m.group(1)), media_type="audio/mpeg",
+    return FileResponse(audio.free_path(m.group(1)) if ver == "free" else audio.mp3_path(m.group(1)), media_type="audio/mpeg",
                         headers={"Cache-Control": "no-store" if _authed(request) else "private, max-age=3600"})
 
 
 @app.get("/listen/{date}", response_class=HTMLResponse)
 def listen(request: Request, date: str, k: str | None = None, src: str | None = None):
-    if not audio.DATE_RE.match(date) or not _audio_reader_ok(request, date, k):
+    ver = audio.version_for(date, auth.web_token_ok(k)) if audio.DATE_RE.match(date) else None
+    if not ver:
         raise HTTPException(status_code=404, detail="no audio for that date")
     if not _authed(request):
         import web
-        web.log_view("listen", date, None, src, None, auth.web_token_ok(k), request.headers.get("user-agent"))
-    return HTMLResponse(audio.listen_page(date, k if auth.web_token_ok(k) else None), headers={"Cache-Control": "no-store"})
+        web.log_view("listen", date, None, src, None, ver == "full", request.headers.get("user-agent"))
+    return HTMLResponse(audio.listen_page(date, k if auth.web_token_ok(k) else None, version=ver), headers={"Cache-Control": "no-store"})

@@ -66,7 +66,10 @@ def _sound_span(raw: Path) -> tuple[float, float | None]:
 
 
 def audience() -> str:
-    return "paid" if os.environ.get("NOON_AUDIO_AUDIENCE", "all").strip().lower() == "paid" else "all"
+    """split (default since 17 Dec 2026): free readers get the free cut, premium readers the full take.
+    all: everyone gets the full take. paid: premium readers only."""
+    v = os.environ.get("NOON_AUDIO_AUDIENCE", "split").strip().lower()
+    return v if v in ("all", "paid", "split") else "split"
 
 
 def _meta_path(date: str) -> Path:
@@ -152,7 +155,7 @@ def _duration(path: Path) -> float:
 
 def process(date: str, raw: Path) -> dict:
     """raw -> <date>.mp3. Blocking (a few seconds per minute of audio); call it from a thread."""
-    _write_meta(date, state="processing", approved=False, error=None, raw=raw.name)
+    _write_meta(date, state="processing", approved=False, error=None, raw=raw.name, free=None)
     tmp = AUDIO_DIR / f"{date}.tmp.mp3"
     try:
         begin, length = _sound_span(raw)
@@ -178,9 +181,10 @@ def process(date: str, raw: Path) -> dict:
         if dur < 5:
             raise RuntimeError("the recording has less than five seconds of sound")
         tmp.replace(mp3_path(date))
-        m = _write_meta(date, state="ready", approved=False, duration=dur, bytes=mp3_path(date).stat().st_size, error=None)
+        m = _write_meta(date, state="ready", approved=False, duration=dur, bytes=mp3_path(date).stat().st_size, error=None,
+                        free={"state": "processing"})
         logger.info(f"audio ready: {date} {dur}s {m['bytes']:,} bytes from {raw.name}")
-        return m
+        return refresh_free(date)
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
         logger.warning(f"audio processing failed for {date}: {e}")
@@ -201,8 +205,8 @@ def approve(date: str, on: bool = True) -> dict:
 
 def remove(date: str) -> dict:
     """Take the audio down (the raw uploads stay in raw/)."""
-    mp3_path(date).unlink(missing_ok=True)
-    _meta_path(date).unlink(missing_ok=True)
+    for p in (mp3_path(date), free_path(date), _words_path(date), _meta_path(date)):
+        p.unlink(missing_ok=True)
     return {"state": "none"}
 
 
@@ -212,10 +216,48 @@ def listen_urls(date: str) -> dict:
     if not date or not available(date):
         return {}
     base = f"{paths.BASE_URL}/listen/{date}"
-    if audience() == "paid":
-        import auth
-        return {"premium": f"{base}?k={auth.web_token()}"}
-    return {"premium": base, "free": base}
+    mode = audience()
+    if mode == "all":
+        return {"premium": base, "free": base}
+    import auth
+    urls = {"premium": f"{base}?k={auth.web_token()}"}
+    if mode == "split" and free_available(date):
+        urls["free"] = base
+    return urls
+
+
+def listen_labels(date: str) -> dict:
+    """{tier: "12 min"} to print beside the email's Listen link."""
+    m = status(date)
+    full = minutes_label(m.get("duration") or 0)
+    if audience() == "split":
+        return {"premium": full, "free": minutes_label((m.get("free") or {}).get("duration") or 0)}
+    return {"premium": full, "free": full}
+
+
+def version_for(date: str, key_ok: bool, owner_which: str | None = None) -> str | None:
+    """Which file a request gets: "full", "free" or None (nothing). owner_which is set only for the signed-in owner."""
+    if owner_which in ("full", "free"):
+        return owner_which if (owner_which == "full" and mp3_path(date).exists() and status(date).get("state") == "ready") or \
+            (owner_which == "free" and free_path(date).exists()) else None
+    if not available(date):
+        return None
+    mode = audience()
+    if mode == "all" or key_ok:
+        return "full"
+    return "free" if mode == "split" and free_available(date) else None
+
+
+def refresh_free(date: str) -> dict:
+    """(Re)cut the free version against the current draft. Never raises; the result is in status(date)["free"]."""
+    try:
+        import drafts
+        row = drafts.get(date)
+        if row is None:
+            return _write_meta(date, free={"state": "error", "error": "there is no draft for that date yet, so the free version cannot be cut"})
+        return build_free(date, row["json"])
+    except Exception as e:  # noqa: BLE001
+        return _write_meta(date, free={"state": "error", "error": str(e)[:300]})
 
 
 def minutes_label(seconds: float) -> str:
@@ -225,11 +267,21 @@ def minutes_label(seconds: float) -> str:
 
 # ── the public page ─────────────────────────────────────────────────────
 
-def listen_page(date: str, key: str | None, src: str = "") -> str:
+def listen_page(date: str, key: str | None, src: str = "", version: str = "full") -> str:
     """One big play button, speed buttons, lock-screen controls (Media Session), a link to the text."""
     import html as h
     import render
     m = status(date)
+    fr = m.get("free") or {}
+    secs = (fr.get("duration") if version == "free" else m.get("duration")) or 0
+    upsell = ""
+    if version == "free" and audience() == "split":
+        from delivery.variants import UPGRADE_WALL_URL
+        n = int(fr.get("premium_themes") or 0)
+        more = (f"The premium edition has {n} more {'theme' if n == 1 else 'themes'} today, in a {minutes_label(m.get('duration') or 0)} recording."
+                if n else "Premium subscribers get the full recording every day.")
+        upsell = (f'<p class="u">This is the free edition. {more} '
+                  f'<a href="{h.escape(UPGRADE_WALL_URL.replace("src=email", "src=listen"), quote=True)}">Upgrade to premium</a></p>')
     label = render.date_label(date)
     q = f"?k={h.escape(key, quote=True)}" if key else ""
     read = f"{paths.BASE_URL}/e/{date}{q}"
@@ -254,14 +306,15 @@ h1 {{ font-size:28px; line-height:1.2; margin:0 0 6px; letter-spacing:-0.4px; }}
 .row button:active {{ transform:translateY(2px); }}
 .row button.on {{ background:#0BB4FF; border-color:#0BB4FF; color:#fff; }}
 .l {{ margin:34px 0 0; font-size:16px; }} .l a {{ color:#3D3733; font-weight:600; }}
+.u {{ margin:26px 0 0; padding:16px 18px; background:#DADFCE; border-radius:8px; font-size:16px; line-height:1.5; }} .u a {{ color:#3D3733; font-weight:700; white-space:nowrap; }}
 </style></head><body><div class="w">
-<h1>Housing at Noon</h1><p class="d">{h.escape(label)} &middot; read by Aziz Sunderji &middot; {minutes_label(m.get("duration") or 0)}</p>
+<h1>Housing at Noon</h1><p class="d">{h.escape(label)} &middot; read by Aziz Sunderji &middot; {minutes_label(secs)}</p>
 <button id="play">Play</button>
 <input id="bar" type="range" min="0" max="1000" value="0" aria-label="Position">
 <div class="t"><span id="cur">0:00</span><span id="dur">0:00</span></div>
 <div class="row"><button id="back">&minus;15 s</button><button id="fwd">+30 s</button></div>
 <div class="row" id="speeds"><button data-r="1" class="on">1&times;</button><button data-r="1.25">1.25&times;</button><button data-r="1.5">1.5&times;</button><button data-r="2">2&times;</button></div>
-<p class="l"><a href="{read}">Read this edition</a></p>
+<p class="l"><a href="{read}">Read this edition</a></p>{upsell}
 <audio id="a" preload="metadata" src="/audio/{date}.mp3{q}"></audio>
 </div><script>
 (function () {{
@@ -295,3 +348,179 @@ h1 {{ font-size:28px; line-height:1.2; margin:0 0 6px; letter-spacing:-0.4px; }}
   }}
 }})();
 </script></body></html>"""
+
+
+# ── two versions (owner, 17 Dec 2026): "two versions free and paid ... each type of sub gets their respective
+# feed and I can use that to upsell ... I want you to cut the 2 versions though I'll just read it all the way through" ──
+# He reads the whole edition once. The full take is the premium version. The free version is the same take with the
+# premium themes cut out: a word-level transcript (OpenAI whisper-1, about a cent a minute) locates where each theme
+# starts, by matching the theme's title and opening words, and the cuts fall in the pause before each theme.
+# Files: <date>.words.json (the transcript), <date>.free.mp3, and "free": {...} in <date>.json.
+# If any theme cannot be located the free version is NOT made (state error, with the theme's name), and the free
+# email simply gets no Listen link; the premium version is unaffected.
+
+def free_path(date: str) -> Path:
+    return AUDIO_DIR / f"{date}.free.mp3"
+
+
+def _words_path(date: str) -> Path:
+    return AUDIO_DIR / f"{date}.words.json"
+
+
+def free_available(date: str) -> bool:
+    return available(date) and (status(date).get("free") or {}).get("state") == "ready" and free_path(date).exists()
+
+
+def _openai_key() -> str:
+    k = os.environ.get("OPENAI_API_KEY", "")
+    if not k:
+        try:
+            for line in (Path.home() / ".secrets" / "openai.env").read_text().splitlines():
+                if "OPENAI_API_KEY" in line and "=" in line:
+                    k = line.split("=", 1)[1].strip().strip('"').strip("'")
+        except OSError:
+            pass
+    return k
+
+
+def transcribe(date: str) -> list[dict]:
+    """[{w, s, e}] for the processed full take; cached per processed file."""
+    mp3 = mp3_path(date)
+    try:
+        c = json.loads(_words_path(date).read_text())
+        if c.get("bytes") == mp3.stat().st_size:
+            return c["words"]
+    except (OSError, ValueError, KeyError):
+        pass
+    import httpx
+    key = _openai_key()
+    if not key:
+        raise RuntimeError("no OpenAI key for the transcript")
+    with open(mp3, "rb") as f:
+        r = httpx.post("https://api.openai.com/v1/audio/transcriptions", headers={"Authorization": f"Bearer {key}"},
+                       data={"model": "whisper-1", "response_format": "verbose_json", "timestamp_granularities[]": "word", "language": "en"},
+                       files={"file": (f"{date}.mp3", f, "audio/mpeg")}, timeout=900)
+    if r.status_code != 200:
+        raise RuntimeError(f"transcript request failed ({r.status_code})")
+    words = [{"w": w["word"], "s": float(w["start"]), "e": float(w["end"])} for w in r.json().get("words") or []]
+    if len(words) < 20:
+        raise RuntimeError("the transcript came back nearly empty")
+    _words_path(date).write_text(json.dumps({"bytes": mp3.stat().st_size, "words": words}))
+    return words
+
+
+def _tokens(text: str) -> list[str]:
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text or "")          # images
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text).replace("’", "")   # links -> their words
+    return re.findall(r"[a-z]+", _fold(text))   # numbers are read out in many ways: skip them
+
+
+def _fold(text: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower().replace("'", "")
+
+
+def _locate(anchor: list[str], spoken: list[str], lo: int) -> tuple[int, float]:
+    """Index in `spoken` (>= lo) where `anchor` begins, and the share of the anchor's words found there in order."""
+    import difflib
+    n = len(anchor)
+    best, best_i = 0.0, -1
+    first = {}
+    for i in range(lo, max(lo, len(spoken) - 3)):
+        win = spoken[i:i + n + 6]
+        sm = difflib.SequenceMatcher(None, anchor, win, autojunk=False)
+        blocks = [b for b in sm.get_matching_blocks() if b.size]
+        score = sum(b.size for b in blocks) / n
+        if score > best + 1e-9:
+            best, best_i = score, i + (blocks[0].b if blocks else 0) - (blocks[0].a if blocks and blocks[0].a <= 2 else 0)
+            first[best_i] = score
+    return max(lo, best_i), best
+
+
+def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
+    """Where each theme starts in the take, and which stretches the free version keeps."""
+    from delivery import email_lunch as el
+    entries = [e for e in (draft.get("entries") or []) if isinstance(e, dict)]
+    shown, _withheld = el._split_entries(entries, "free")
+    shown_ids = {id(e) for e in shown}
+    marks = [{"title": e.get("title") or "", "free": id(e) in shown_ids,
+              "anchor": (_tokens(e.get("title") or "") + _tokens(e.get("summary") or "")[:14])} for e in entries]
+    paper = draft.get("paper_of_the_day") or None
+    if isinstance(paper, dict) and paper.get("title"):
+        marks.append({"title": "Paper: " + paper["title"], "free": True, "anchor": _tokens(paper["title"]) + _tokens(paper.get("summary") or "")[:10]})
+    spoken = [re.sub(r"[^a-z]", "", _fold(w["w"].replace("’", ""))) for w in words]
+    idx = [i for i, t in enumerate(spoken) if t]                      # transcript words that are words
+    seq = [spoken[i] for i in idx]
+    lo, total = 0, words[-1]["e"]
+    for m in marks:
+        if len(m["anchor"]) < 3:
+            raise RuntimeError(f"the theme “{m['title']}” has too little text to find in the recording")
+        j, score = _locate(m["anchor"], seq, lo)
+        if score < 0.5:
+            raise RuntimeError(f"could not find where “{m['title']}” starts in the recording (best match {score:.0%})")
+        wi = idx[j]
+        near = [k for k in range(max(1, wi - 2), min(len(words), wi + 3))]
+        gap = lambda k: words[k]["s"] - words[k - 1]["e"]
+        if near:
+            k = max(near, key=gap)
+            if gap(k) >= 0.25 and gap(k) > (gap(wi) if wi > 0 else 0) + 0.1:
+                wi = k
+        if m["title"].startswith("Paper: "):   # he may say "Paper of the day" first: keep those words with the paper
+            back = [k for k in range(max(0, wi - 6), wi) if spoken[k] == "paper"]
+            if back:
+                wi = back[-1]
+        # cut in the middle of the pause before the theme's first word
+        m["start"] = round((words[wi - 1]["e"] + words[wi]["s"]) / 2, 2) if wi > 0 else 0.0
+        m["score"] = round(score, 2)
+        lo = j + 3
+    keep, cur = [], 0.0                                              # the opening before the first theme is always kept
+    bounds = [m["start"] for m in marks] + [total + 1.0]
+    if marks and marks[0]["start"] > 0.3:
+        keep.append([0.0, marks[0]["start"]])
+    for k, m in enumerate(marks):
+        if m["free"]:
+            if keep and abs(keep[-1][1] - bounds[k]) < 0.01:
+                keep[-1][1] = bounds[k + 1]
+            else:
+                keep.append([bounds[k], bounds[k + 1]])
+    return {"marks": [{k: m[k] for k in ("title", "free", "start", "score")} for m in marks], "keep": keep}
+
+
+def build_free(date: str, draft: dict) -> dict:
+    """Make <date>.free.mp3 from the processed take and the CURRENT draft (call again if tiers change). Blocking."""
+    if status(date).get("state") != "ready":
+        raise ValueError("there is no finished recording for that date")
+    tmp = AUDIO_DIR / f"{date}.free.tmp.mp3"
+    try:
+        entries = [e for e in (draft.get("entries") or []) if isinstance(e, dict)]
+        n_prem = sum(1 for e in entries if e.get("tier") == "premium")
+        plan = plan_free(date, draft, transcribe(date))
+        keep = plan["keep"]
+        if not keep:
+            raise RuntimeError("no free themes in this edition")
+        parts = "".join(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS,afade=t=in:d=0.04,afade=t=out:st={max(0, b - a - 0.06):.2f}:d=0.06[s{i}];"
+                        for i, (a, b) in enumerate(keep))
+        inputs = ["-i", str(mp3_path(date))]
+        labels = "".join(f"[s{i}]" for i in range(len(keep)))
+        n = len(keep)
+        upsell = AUDIO_DIR / "upsell.mp3"                            # optional: one line the owner records once, played at the end
+        if upsell.exists():
+            inputs += ["-i", str(upsell)]
+            parts += "[1:a]aresample=44100,aformat=channel_layouts=mono[u];"
+            labels += "[u]"
+            n += 1
+        r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex",
+                            f"{parts}{labels}concat=n={n}:v=0:a=1[o]", "-map", "[o]", "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "96k", str(tmp)],
+                           capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
+        if r.returncode != 0 or not tmp.exists():
+            raise RuntimeError((r.stderr or "ffmpeg produced no audio").strip()[-300:])
+        tmp.replace(free_path(date))
+        free = {"state": "ready", "duration": _duration(free_path(date)), "bytes": free_path(date).stat().st_size, "error": None,
+                "kept": [m["title"] for m in plan["marks"] if m["free"]], "cut": [m["title"] for m in plan["marks"] if not m["free"]],
+                "marks": plan["marks"], "premium_themes": n_prem, "upsell": upsell.exists()}
+    except Exception as e:  # noqa: BLE001
+        tmp.unlink(missing_ok=True)
+        free_path(date).unlink(missing_ok=True)
+        logger.warning(f"free audio not made for {date}: {e}")
+        free = {"state": "error", "error": str(e)[:300]}
+    return _write_meta(date, free=free)

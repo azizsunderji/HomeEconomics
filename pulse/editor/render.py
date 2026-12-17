@@ -83,7 +83,7 @@ def render_variants(draft: dict) -> tuple[str, str, str]:
         urls = audio.listen_urls(str(draft.get("date") or "")[:10])
         if urls:
             draft["_listen"] = urls
-            draft["_listen_label"] = audio.minutes_label(audio.status(str(draft.get("date"))[:10]).get("duration") or 0)
+            draft["_listen_label"] = audio.listen_labels(str(draft.get("date"))[:10])
     except Exception:  # noqa: BLE001
         pass
     premium_html, top, _n = render_lunch_html(draft, tier="premium")

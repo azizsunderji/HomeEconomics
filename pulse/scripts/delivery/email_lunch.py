@@ -1645,6 +1645,8 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
     listen_html = ""
     if _listen_url:
         _mins = briefing.get("_listen_label") or ""
+        if isinstance(_mins, dict):
+            _mins = _mins.get(tier) or ""
         listen_html = (f'<div style="font-family:{FONT}; font-size:16px; line-height:1.4; margin:14px 0 0 0;">'
                        f'<a href="{_esc(_listen_url)}" style="{BODY_LINK_STYLE} font-weight:600;">&#9654;&nbsp;Listen to this edition</a>'
                        f'<span style="color:{MUTED};">{("&nbsp;&nbsp;" + _esc(_mins)) if _mins else ""}</span></div>')

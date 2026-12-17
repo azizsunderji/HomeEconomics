@@ -110,7 +110,7 @@
     try {
       const s = await api('GET', '/api/audio/' + date);
       show(s);
-      if (s.state === 'processing') { setTimeout(poll, 2000); return; }
+      if (s.state === 'processing' || (s.state === 'ready' && (s.free || {}).state === 'processing')) { setTimeout(poll, 2000); return; }
       buttons('idle');
       if (s.state === 'ready') say('The recording is ready. Listen to it below, then press “Use this recording”.', 'ok');
       if (s.state === 'error') say('The audio could not be processed: ' + (s.error || 'unknown error'), 'err');
@@ -122,8 +122,18 @@
     box.hidden = s.state === 'none';
     const ready = s.state === 'ready';
     p.hidden = !ready; $('#btnUse').hidden = !ready || s.approved; $('#btnUnuse').hidden = !ready || !s.approved; $('#btnRemove').hidden = s.state === 'none' || s.state === 'processing';
-    if (ready) { const src = '/audio/' + s.date + '.mp3?v=' + encodeURIComponent(s.updated || ''); if (p.getAttribute('src') !== src) p.setAttribute('src', src); }
-    const who = s.audience === 'paid' ? 'premium readers' : 'all readers';
+    if (ready) { const src = '/audio/' + s.date + '.mp3?which=full&v=' + encodeURIComponent(s.updated || ''); if (p.getAttribute('src') !== src) p.setAttribute('src', src); }
+    const who = s.audience === 'paid' ? 'premium readers' : s.audience === 'split' ? 'readers (premium: full recording; free: the free version)' : 'all readers';
+    const fr = s.free || {}, split = s.audience === 'split', pf = $('#playerFree');
+    $('#fullLabel').hidden = !(ready && split); $('#fullLabel').textContent = 'Premium version: the full recording, ' + fmt(s.duration || 0);
+    $('#freeLabel').hidden = !(ready && split); pf.hidden = !(ready && split && fr.state === 'ready'); $('#freeNote').hidden = !(ready && split);
+    $('#btnRecut').hidden = !(ready && split);
+    if (ready && split) {
+      $('#freeLabel').textContent = fr.state === 'ready' ? 'Free version, ' + fmt(fr.duration || 0) : fr.state === 'processing' ? 'Free version: being cut…' : 'Free version: not made';
+      $('#freeNote').textContent = fr.state === 'ready' ? 'Kept: ' + (fr.kept || []).join(' · ') + '. Cut out: ' + ((fr.cut || []).join(' · ') || 'nothing') + '.'
+        : fr.state === 'error' ? 'The free version could not be cut: ' + fr.error + '. Free readers will get no Listen link; premium readers are not affected.' : '';
+      if (fr.state === 'ready') { const fsrc = '/audio/' + s.date + '.mp3?which=free&v=' + encodeURIComponent(s.updated || ''); if (pf.getAttribute('src') !== fsrc) pf.setAttribute('src', fsrc); }
+    }
     $('#stateLine').textContent = s.state === 'processing' ? 'Cleaning up the audio…' : s.state === 'error' ? 'Processing failed' :
       ready ? (s.approved ? 'Live: ' + who + ' can hear this recording' : 'Ready to check: readers cannot hear it yet') : '';
     $('#stateNote').textContent = ready ? (fmt(s.duration || 0) + ' long, ' + ((s.bytes || 0) / 1048576).toFixed(1) + ' MB. ' +
@@ -132,6 +142,11 @@
   }
   $('#btnUse').addEventListener('click', async () => { try { show(await api('POST', '/api/audio/' + date + '/approve', { on: true }).then(() => api('GET', '/api/audio/' + date))); say('Done. This recording is now live.', 'ok'); } catch (e) { say(e.message, 'err'); } });
   $('#btnUnuse').addEventListener('click', async () => { try { show(await api('POST', '/api/audio/' + date + '/approve', { on: false }).then(() => api('GET', '/api/audio/' + date))); say('Hidden from readers.', 'ok'); } catch (e) { say(e.message, 'err'); } });
+  $('#btnRecut').addEventListener('click', async e => {
+    const b = e.currentTarget; b.classList.add('busy'); b.disabled = true;
+    try { await api('POST', '/api/audio/' + date + '/recut'); show(await api('GET', '/api/audio/' + date)); say('The free version was cut again from the current draft.', 'ok'); } catch (err) { say(err.message, 'err'); }
+    b.classList.remove('busy'); b.disabled = false;
+  });
   $('#btnRemove').addEventListener('click', async () => {
     const b = $('#btnRemove');
     if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Press again to delete'; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Delete this recording'; }, 4000); return; }

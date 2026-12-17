@@ -16,6 +16,7 @@
 #meterFill.hot { background: var(--red); }
 #result audio { width: 100%; margin: 10px 0; }
 .rec-state { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+.rec-ver { font-weight: 600; margin: 16px 0 0; }
 </style>
 </head>
 <body>
@@ -28,7 +29,7 @@
 
 <div class="wrap">
   <div class="banner" id="banner" hidden></div>
-  <p class="muted" style="margin-top:16px">Read the whole edition in one take. If you stumble, pause, then read the sentence again and carry on. When you stop, the recording uploads and is cleaned up here (silence trimmed, volume evened out). Nothing reaches readers until you press “Use this recording”. <a href="/">Back to the editor</a></p>
+  <p class="muted" style="margin-top:16px">Read the whole edition in one take. If you stumble, pause, then read the sentence again and carry on. When you stop, the recording uploads and is cleaned up here (silence trimmed, volume evened out), and the free version is cut from it by removing the premium themes. Nothing reaches readers until you press “Use this recording”. <a href="/">Back to the editor</a></p>
 
   <div class="rec-box">
     <div class="rec-row"><label for="mic" class="muted">Microphone</label><select id="mic"></select></div>
@@ -46,13 +47,18 @@
   <div class="rec-box" id="result" hidden>
     <p class="rec-state" id="stateLine"></p>
     <p class="muted" id="stateNote"></p>
+    <p class="rec-ver" id="fullLabel" hidden></p>
     <audio id="player" controls preload="none" hidden></audio>
+    <p class="rec-ver" id="freeLabel" hidden></p>
+    <audio id="playerFree" controls preload="none" hidden></audio>
+    <p class="muted" id="freeNote" hidden></p>
     <div class="rec-row">
       <button class="btn primary" id="btnUse" hidden>Use this recording</button>
       <button class="btn" id="btnUnuse" hidden>Take it back (hide from readers)</button>
+      <button class="btn" id="btnRecut" hidden>Cut the free version again</button>
       <button class="btn danger" id="btnRemove" hidden>Delete this recording</button>
     </div>
   </div>
 </div>
-<script src="/static/record.js?v=20261217a"></script>
+<script src="/static/record.js?v=20261217b"></script>
 </body></html>
