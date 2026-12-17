@@ -41,6 +41,34 @@ _LOCK = threading.Lock()
 # Cut rumble below the voice and bring the loudness to the level podcast apps expect. Silence at the two ends is cut
 # separately (_sound_span): ffmpeg's silenceremove filter hung on a take with no leading silence (17 Dec 2026).
 FILTER = "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11"
+# Cleaning before the loudness step: cut rumble, then a mild FFT noise reduction for room hiss (owner, 17 Dec 2026: shared
+# office, sensitive microphone; "without degrading the tone"). nr = decibels of reduction; tn=1 tracks the noise floor.
+CLEAN = os.environ.get("NOON_AUDIO_CLEAN", "highpass=f=70,afftdn=nr=10:nf=-50:tn=1")
+DENOISE_DB = float(os.environ.get("NOON_AUDIO_DENOISE_DB", "12"))   # reduction applied with the sampled noise profile
+
+
+def _noise_graph(src: list[str]) -> str | None:
+    """A filter graph (with a {norm} slot, output [o]) that learns the noise from the take's longest pause, or None.
+    `src` is the ffmpeg command up to the input, so times here are relative to the cut take."""
+    try:
+        e = subprocess.run([*src, "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL).stderr
+        mean = float(re.findall(r"mean_volume: (-?[\d.]+)", e)[-1])
+        e = subprocess.run([*src, "-af", f"silencedetect=noise={mean - 12:.1f}dB:d=0.45", "-f", "null", "-"], capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL).stderr
+        st = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", e)]
+        du = [float(x) for x in re.findall(r"silence_duration: ([\d.]+)", e)]
+        pauses = sorted(((d, t) for t, d in zip(st, du) if t > 1.0 and d >= 0.45), reverse=True)
+        if not pauses:
+            return None
+        d, t = pauses[0]
+        a0, a1 = t + 0.10, t + min(d, 2.0) - 0.10          # the middle of the pause
+        n = a1 - a0
+        if n < 0.25:
+            return None
+        return (f"[0:a]atrim=start={a0:.2f}:end={a1:.2f},asetpts=PTS-STARTPTS[nz];[nz][0:a]concat=n=2:v=0:a=1,highpass=f=70,"
+                f"asendcmd=c='0.02 afftdn sn start; {n - 0.02:.2f} afftdn sn stop',afftdn=nr={DENOISE_DB:g}:nf=-40,"
+                f"atrim=start={n:.2f},asetpts=PTS-STARTPTS,{{norm}}[o]")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _sound_span(raw: Path) -> tuple[float, float | None]:
@@ -168,8 +196,10 @@ def process(date: str, raw: Path) -> dict:
         src = ["ffmpeg", "-nostdin", "-hide_banner", "-y", *cut, "-i", str(raw), "-vn"]
         # pass 1 measures the loudness of the cut take; pass 2 applies one fixed gain (falls back to one pass)
         norm = "loudnorm=I=-16:TP=-1.5:LRA=11"
+        graph = _noise_graph(src)
+        fx = (lambda nm: ["-filter_complex", graph.format(norm=nm), "-map", "[o]"]) if graph else (lambda nm: ["-af", f"{CLEAN},{nm}"])
         try:
-            m1 = subprocess.run([*src, "-af", f"highpass=f=70,{norm}:print_format=json", "-f", "null", "-"],
+            m1 = subprocess.run([*src, *fx(norm + ":print_format=json"), "-f", "null", "-"],
                                 capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL).stderr
             j = json.loads(m1[m1.rindex("{"):m1.rindex("}") + 1])
             float(j["input_i"])
@@ -177,7 +207,7 @@ def process(date: str, raw: Path) -> dict:
                      f":measured_thresh={j['input_thresh']}:offset={j['target_offset']}:linear=true")
         except Exception:  # noqa: BLE001
             pass
-        r = subprocess.run([*src, "-loglevel", "error", "-af", f"highpass=f=70,{norm}",
+        r = subprocess.run([*src, "-loglevel", "error", *fx(norm),
                             "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "96k", str(tmp)],
                            capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
         if r.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 2000:
@@ -503,52 +533,73 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
 # the voice, a short swell, then a fade before theme 1.
 ASSETS = AUDIO_DIR / "assets"
 MUSIC_LEAD = 6.5        # seconds of music before the voice
+MUSIC_FADE = 7.0        # the music is gone this many seconds after he starts speaking
+OUTRO_UNDER = 6.0       # seconds of the jingle's end under his last words
+OUTRO_AFTER = 9.0       # seconds it plays on after he stops
 MUSIC_GAIN = 0.5
 SEP_GAIN = 0.6          # the separator sits about 10 dB under the voice
 
 
 def _render(date: str, opening: tuple[float, float] | None, themes: list[tuple[float, float]], out: Path, upsell: bool = False) -> None:
-    """One mp3 from the cleaned take: [music + opening] then each theme, a separator before every theme but the first."""
+    """One mp3 from the cleaned take. Owner's layout (17 Dec 2026): the jingle alone, fading out over his first seconds
+    (never under the whole standfirst); the separator sound between the standfirst and theme 1 and before
+    every later theme; the end of the jingle fading in under his last seconds and playing out. Missing asset files
+    simply drop that element."""
     jingle, sep = ASSETS / "jingle.mp3", ASSETS / "separator.mp3"
+    mono = "aresample=44100,aformat=channel_layouts=mono"
     inputs, n_in = ["-i", str(voice_path(date))], 1
     chains, labels = [], []
+    has_open = bool(opening and opening[1] - opening[0] >= 1.0)
     if jingle.exists():
         j_idx, n_in = n_in, n_in + 1
         inputs += ["-i", str(jingle)]
         jd = _duration(jingle) or 60.0
-        L = (opening[1] - opening[0]) if opening else 0.0
-        if L >= 1.0:
-            vs, ve = MUSIC_LEAD, MUSIC_LEAD + L
-            a0, a1, c0, c1 = vs - 2.0, vs, ve - 0.3, ve + 1.0     # duck before the voice, swell after it
-            fs = c1 + 0.6                                         # then fade over 2.5 s
-            mt = min(fs + 2.5, jd)
-            vol = (f"if(lt(t,{a0}),1,if(lt(t,{a1}),1-0.85*(t-{a0})/2,if(lt(t,{c0}),0.15,if(lt(t,{c1}),0.15+0.85*(t-{c0})/{c1 - c0:.2f},1))))")
-            total = max(mt, ve + 0.3)
-            chains.append(f"[{j_idx}:a]aresample=44100,aformat=channel_layouts=mono,atrim=0:{mt:.2f},asetpts=PTS-STARTPTS,volume='{vol}':eval=frame,"
-                          f"afade=t=out:st={mt - 2.5:.2f}:d=2.5,volume={MUSIC_GAIN},apad=whole_dur={total:.2f}[mus]")
-            chains.append(f"[0:a]atrim=start={opening[0]}:end={opening[1]},asetpts=PTS-STARTPTS,adelay={int(vs * 1000)},apad=whole_dur={total:.2f}[ov]")
-            chains.append(f"[mus][ov]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total:.2f}[open]")
-        else:                                                     # no spoken opening: a short burst of the music
-            chains.append(f"[{j_idx}:a]aresample=44100,aformat=channel_layouts=mono,atrim=0:5,afade=t=out:st=3:d=2,volume={MUSIC_GAIN}[open]")
+    if has_open and jingle.exists():
+        L = opening[1] - opening[0]
+        vs = MUSIC_LEAD
+        f0, f1 = vs - 1.0, vs + MUSIC_FADE                         # music starts to drop a second before he speaks, gone MUSIC_FADE s in
+        vol = f"if(lt(t,{f0}),1,if(lt(t,{f1}),pow(1-(t-{f0})/{f1 - f0:.2f},2),0))"
+        total = vs + L
+        chains.append(f"[{j_idx}:a]{mono},atrim=0:{f1:.2f},asetpts=PTS-STARTPTS,volume='{vol}':eval=frame,volume={MUSIC_GAIN},apad=whole_dur={total:.2f}[mus]")
+        chains.append(f"[0:a]atrim=start={opening[0]}:end={opening[1]},asetpts=PTS-STARTPTS,adelay={int(vs * 1000)},apad=whole_dur={total:.2f}[ov]")
+        chains.append(f"[mus][ov]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total:.2f}[open]")
         labels.append("[open]")
-    elif opening and opening[1] - opening[0] >= 0.3:
+    elif has_open:
         chains.append(f"[0:a]atrim=start={opening[0]}:end={opening[1]},asetpts=PTS-STARTPTS[open]")
         labels.append("[open]")
-    n_sep = max(0, len(themes) - 1) if sep.exists() else 0
+    elif jingle.exists():                                          # no spoken opening: a short burst of the music
+        chains.append(f"[{j_idx}:a]{mono},atrim=0:5,afade=t=out:st=3:d=2,volume={MUSIC_GAIN}[open]")
+        labels.append("[open]")
+    first_sep = 1 if has_open else 0                               # the same sound separates the standfirst from theme 1
+    n_sep = max(0, len(themes) - 1 + first_sep) if sep.exists() else 0
     if n_sep:
-        s_idx, n_in = n_in, n_in + 1
         inputs += ["-i", str(sep)]
-        chains.append(f"[{s_idx}:a]aresample=44100,aformat=channel_layouts=mono,volume={SEP_GAIN},adelay=450,apad=pad_dur=0.35,asplit={n_sep}"
-                      + "".join(f"[p{k}]" for k in range(n_sep)))
+        chains.append(f"[{n_in}:a]{mono},volume={SEP_GAIN},adelay=450,apad=pad_dur=0.35,asplit={n_sep}" + "".join(f"[p{k}]" for k in range(n_sep)))
+        n_in += 1
+    end = _duration(voice_path(date)) or 0.0
     for k, (a, b) in enumerate(themes):
-        if k and n_sep:
-            labels.append(f"[p{k - 1}]")
-        chains.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS,afade=t=in:d=0.04[t{k}]")
-        labels.append(f"[t{k}]")
+        if n_sep and (k or first_sep):
+            labels.append(f"[p{k - 1 + first_sep}]")
+        last = k == len(themes) - 1
+        b_eff = min(b, end) if end else b
+        if last and jingle.exists() and b_eff - a > OUTRO_UNDER + 2:
+            # the end of the jingle: fades in quietly under his last OUTRO_UNDER seconds, rises when he stops, plays out
+            cut = b_eff - OUTRO_UNDER
+            chains.append(f"[0:a]atrim=start={a}:end={cut:.2f},asetpts=PTS-STARTPTS,afade=t=in:d=0.04[t{k}]")
+            labels.append(f"[t{k}]")
+            ol = OUTRO_UNDER + OUTRO_AFTER
+            ovol = f"if(lt(t,{OUTRO_UNDER}),0.22*min(1,t/3),0.22+0.78*min(1,(t-{OUTRO_UNDER})/1.2))"
+            chains.append(f"[{j_idx}:a]{mono},atrim=start={max(0.0, jd - ol):.2f},asetpts=PTS-STARTPTS,volume='{ovol}':eval=frame,volume={MUSIC_GAIN}[om]")
+            chains.append(f"[0:a]atrim=start={cut:.2f}:end={b_eff:.2f},asetpts=PTS-STARTPTS,apad=whole_dur={ol:.2f}[tail]")
+            chains.append(f"[om][tail]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,atrim=0:{ol:.2f}[outro]")
+            labels.append("[outro]")
+        else:
+            chains.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS,afade=t=in:d=0.04[t{k}]")
+            labels.append(f"[t{k}]")
     up = AUDIO_DIR / "upsell.mp3"                                  # optional: one line the owner records once, played at the end
     if upsell and up.exists():
         inputs += ["-i", str(up)]
-        chains.append(f"[{n_in}:a]aresample=44100,aformat=channel_layouts=mono[u]")
+        chains.append(f"[{n_in}:a]{mono}[u]")
         labels.append("[u]")
     tmp = out.with_suffix(".tmp.mp3")
     r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex",
