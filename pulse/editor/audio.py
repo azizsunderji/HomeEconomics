@@ -534,6 +534,8 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
 ASSETS = AUDIO_DIR / "assets"
 MUSIC_LEAD = 6.5        # seconds of music before the voice
 MUSIC_FADE = 7.0        # the music is gone this many seconds after he starts speaking
+OPEN_UNDER = 5.0        # seconds of the jingle's end under the last words of the standfirst
+OPEN_AFTER = 5.0        # seconds it plays on before the separator and theme 1
 OUTRO_UNDER = 6.0       # seconds of the jingle's end under his last words
 OUTRO_AFTER = 9.0       # seconds it plays on after he stops
 MUSIC_GAIN = 0.5
@@ -559,10 +561,19 @@ def _render(date: str, opening: tuple[float, float] | None, themes: list[tuple[f
         vs = MUSIC_LEAD
         f0, f1 = vs - 1.0, vs + MUSIC_FADE                         # music starts to drop a second before he speaks, gone MUSIC_FADE s in
         vol = f"if(lt(t,{f0}),1,if(lt(t,{f1}),pow(1-(t-{f0})/{f1 - f0:.2f},2),0))"
-        total = vs + L
+        back = L > MUSIC_FADE + OPEN_UNDER + 3                  # room for the music to leave and come back
+        total = vs + L + (OPEN_AFTER if back else 0)
         chains.append(f"[{j_idx}:a]{mono},atrim=0:{f1:.2f},asetpts=PTS-STARTPTS,volume='{vol}':eval=frame,volume={MUSIC_GAIN},apad=whole_dur={total:.2f}[mus]")
         chains.append(f"[0:a]atrim=start={opening[0]}:end={opening[1]},asetpts=PTS-STARTPTS,adelay={int(vs * 1000)},apad=whole_dur={total:.2f}[ov]")
-        chains.append(f"[mus][ov]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total:.2f}[open]")
+        mix = "[mus][ov]"
+        if back:
+            # the end of the jingle returns: quiet under his last OPEN_UNDER seconds, up when he stops, plays to its close
+            rl = OPEN_UNDER + OPEN_AFTER
+            rvol = f"if(lt(t,{OPEN_UNDER}),0.22*min(1,t/3),0.22+0.78*min(1,(t-{OPEN_UNDER})/1.2))"
+            chains.append(f"[{j_idx}:a]{mono},atrim=start={max(0.0, jd - rl):.2f},asetpts=PTS-STARTPTS,volume='{rvol}':eval=frame,volume={MUSIC_GAIN},"
+                          f"adelay={int((vs + L - OPEN_UNDER) * 1000)},apad=whole_dur={total:.2f}[ret]")
+            mix += "[ret]"
+        chains.append(f"{mix}amix=inputs={3 if back else 2}:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total:.2f}[open]")
         labels.append("[open]")
     elif has_open:
         chains.append(f"[0:a]atrim=start={opening[0]}:end={opening[1]},asetpts=PTS-STARTPTS[open]")
