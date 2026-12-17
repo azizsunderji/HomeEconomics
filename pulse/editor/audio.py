@@ -397,6 +397,16 @@ button {{ font:inherit; color:inherit; background:none; border:0; border-radius:
     try {{ localStorage.setItem('noon-audio-rate', String(r)); }} catch (e) {{}} }}
   document.getElementById('speeds').addEventListener('click', function (ev) {{ var r = parseFloat(ev.target.dataset && ev.target.dataset.r); if (r) setRate(r); }});
   a.addEventListener('play', function () {{ a.playbackRate = rate; }}); setRate(rate);
+  // listening statistics (17 Dec 2026): play, quarter marks, end, and the position on leaving; one random id per visit
+  var sid = Math.random().toString(36).slice(2) + Date.now().toString(36), sent = {{}}, maxPos = 0;
+  function ev(name) {{ if (sent[name] && name !== 'leave') return; sent[name] = 1;
+    var body = JSON.stringify({{ d: '{date}', v: '{version}', sid: sid, ev: name, pos: Math.round(maxPos), dur: Math.round(a.duration || 0) }});
+    try {{ if (navigator.sendBeacon) navigator.sendBeacon('/api/listen-event', new Blob([body], {{ type: 'application/json' }})); else fetch('/api/listen-event', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: body, keepalive: true }}); }} catch (e) {{}} }}
+  a.addEventListener('play', function () {{ ev('play'); }});
+  a.addEventListener('timeupdate', function () {{ if (a.currentTime > maxPos) maxPos = a.currentTime; if (!a.duration) return; var f = a.currentTime / a.duration;
+    if (f >= 0.25) ev('q25'); if (f >= 0.5) ev('q50'); if (f >= 0.75) ev('q75'); }});
+  a.addEventListener('ended', function () {{ ev('end'); }});
+  addEventListener('pagehide', function () {{ if (sent.play) ev('leave'); }});
   if ('mediaSession' in navigator) {{
     navigator.mediaSession.metadata = new MediaMetadata({{ title: 'Housing at Noon, {h.escape(label)}', artist: 'Aziz Sunderji', album: 'Housing at Noon' }});
     navigator.mediaSession.setActionHandler('seekbackward', function () {{ a.currentTime = Math.max(0, a.currentTime - 15); }});

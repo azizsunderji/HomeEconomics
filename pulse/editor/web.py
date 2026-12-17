@@ -75,6 +75,7 @@ def _stats() -> sqlite3.Connection:
     c = sqlite3.connect(str(STATS_DB), timeout=5)
     c.execute("CREATE TABLE IF NOT EXISTS views (ts TEXT, kind TEXT, date TEXT, n INTEGER, src TEXT, share TEXT, full INTEGER)")
     c.execute("CREATE TABLE IF NOT EXISTS signups (ts TEXT, source TEXT, share TEXT, ok INTEGER)")
+    c.execute("CREATE TABLE IF NOT EXISTS listens (ts TEXT, date TEXT, ver TEXT, sid TEXT, ev TEXT, pos INTEGER, dur INTEGER)")
     c.execute("CREATE TABLE IF NOT EXISTS share_tokens (token TEXT PRIMARY KEY, user_id TEXT, created TEXT)")
     return c
 
@@ -91,6 +92,17 @@ def log_view(kind: str, date: str, n: int | None, src: str | None, share: str | 
             c.execute("INSERT INTO views VALUES (?,?,?,?,?,?,?)", (drafts.now_iso(), kind, date, n, clean_src(src), share, int(full)))
     except Exception as e:  # noqa: BLE001
         logger.warning(f"view not counted: {e}")
+
+
+def log_listen(date: str, ver: str, sid: str, ev: str, pos: int, dur: int, ua: str | None) -> None:
+    """One event from the listening page (audio.listen_page): play, q25, q50, q75, end or leave."""
+    if is_bot(ua) or ev not in ("play", "q25", "q50", "q75", "end", "leave") or ver not in ("full", "free"):
+        return
+    try:
+        with _stats() as c:
+            c.execute("INSERT INTO listens VALUES (?,?,?,?,?,?,?)", (drafts.now_iso(), date[:10], ver, sid[:40], ev, max(0, min(int(pos), 20000)), max(0, min(int(dur), 20000))))
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"listen event not stored: {e}")
 
 
 def log_signup(source: str, share: str | None, ok: bool) -> None:

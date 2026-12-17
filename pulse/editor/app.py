@@ -981,6 +981,23 @@ def audio_file(request: Request, name: str, k: str | None = None, which: str | N
                         headers={"Cache-Control": "no-store" if _authed(request) else "private, max-age=3600"})
 
 
+@app.post("/api/listen-event", include_in_schema=False)
+async def listen_event(request: Request):
+    """Public: the listening page reports play / quarter marks / end / leave (web.log_listen). Always answers 204."""
+    try:
+        raw = await request.body()
+        if len(raw) <= 400:
+            import json as _json
+            import web
+            b = _json.loads(raw)
+            if audio.DATE_RE.match(str(b.get("d", ""))):
+                web.log_listen(str(b["d"]), str(b.get("v", "")), str(b.get("sid", "")), str(b.get("ev", "")), int(b.get("pos") or 0), int(b.get("dur") or 0),
+                               request.headers.get("user-agent"))
+    except Exception:  # noqa: BLE001
+        pass
+    return Response(status_code=204)
+
+
 @app.get("/listen/{date}", response_class=HTMLResponse)
 def listen(request: Request, date: str, k: str | None = None, src: str | None = None):
     ver = audio.version_for(date, auth.web_token_ok(k)) if audio.DATE_RE.match(date) else None
