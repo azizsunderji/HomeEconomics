@@ -534,8 +534,8 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
 ASSETS = AUDIO_DIR / "assets"
 MUSIC_LEAD = 6.5        # seconds of music before the voice
 MUSIC_FADE = 7.0        # the music is gone this many seconds after he starts speaking
-OPEN_UNDER = 5.0        # seconds of the jingle's end under the last words of the standfirst
-OPEN_AFTER = 5.0        # seconds it plays on before the separator and theme 1
+OPEN_UNDER = 9.0        # seconds of the jingle's end under the last words of the standfirst
+OPEN_AFTER = 9.0        # seconds it plays on before theme 1 (no separator sound after it)
 OUTRO_UNDER = 6.0       # seconds of the jingle's end under his last words
 OUTRO_AFTER = 9.0       # seconds it plays on after he stops
 MUSIC_GAIN = 0.5
@@ -552,6 +552,7 @@ def _render(date: str, opening: tuple[float, float] | None, themes: list[tuple[f
     inputs, n_in = ["-i", str(voice_path(date))], 1
     chains, labels = [], []
     has_open = bool(opening and opening[1] - opening[0] >= 1.0)
+    music_back = False
     if jingle.exists():
         j_idx, n_in = n_in, n_in + 1
         inputs += ["-i", str(jingle)]
@@ -567,9 +568,10 @@ def _render(date: str, opening: tuple[float, float] | None, themes: list[tuple[f
         chains.append(f"[0:a]atrim=start={opening[0]}:end={opening[1]},asetpts=PTS-STARTPTS,adelay={int(vs * 1000)},apad=whole_dur={total:.2f}[ov]")
         mix = "[mus][ov]"
         if back:
+            music_back = True
             # the end of the jingle returns: quiet under his last OPEN_UNDER seconds, up when he stops, plays to its close
             rl = OPEN_UNDER + OPEN_AFTER
-            rvol = f"if(lt(t,{OPEN_UNDER}),0.22*min(1,t/3),0.22+0.78*min(1,(t-{OPEN_UNDER})/1.2))"
+            rvol = f"if(lt(t,{OPEN_UNDER}),0.22*min(1,t/4),0.22+0.78*min(1,(t-{OPEN_UNDER})/1.2))"
             chains.append(f"[{j_idx}:a]{mono},atrim=start={max(0.0, jd - rl):.2f},asetpts=PTS-STARTPTS,volume='{rvol}':eval=frame,volume={MUSIC_GAIN},"
                           f"adelay={int((vs + L - OPEN_UNDER) * 1000)},apad=whole_dur={total:.2f}[ret]")
             mix += "[ret]"
@@ -581,7 +583,7 @@ def _render(date: str, opening: tuple[float, float] | None, themes: list[tuple[f
     elif jingle.exists():                                          # no spoken opening: a short burst of the music
         chains.append(f"[{j_idx}:a]{mono},atrim=0:5,afade=t=out:st=3:d=2,volume={MUSIC_GAIN}[open]")
         labels.append("[open]")
-    first_sep = 1 if has_open else 0                               # the same sound separates the standfirst from theme 1
+    first_sep = 1 if (has_open and not music_back) else 0          # the returning jingle does this job when it plays
     n_sep = max(0, len(themes) - 1 + first_sep) if sep.exists() else 0
     if n_sep:
         inputs += ["-i", str(sep)]
