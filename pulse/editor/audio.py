@@ -326,30 +326,40 @@ def listen_page(date: str, key: str | None, src: str = "", version: str = "full"
 <title>Listen: Housing at Noon, {h.escape(label)}</title>
 <meta name="robots" content="noindex"><link rel="icon" href="/favicon.ico">
 <style>
-body {{ margin:0; background:#F6F7F3; color:#3D3733; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; }}
-.w {{ max-width:520px; margin:0 auto; padding:36px 24px 60px; box-sizing:border-box; }}
-h1 {{ font-size:28px; line-height:1.2; margin:0 0 6px; letter-spacing:-0.4px; }}
-.d {{ font-size:16px; color:#777; margin:0 0 28px; }}
-#play {{ display:block; width:100%; font:inherit; font-size:20px; font-weight:700; padding:20px; border:0; border-radius:10px; background:#3D3733;
-  color:#fff; cursor:pointer; box-shadow:0 3px 0 rgba(0,0,0,.3); transition:transform .05s, background .15s; }}
-#play:active {{ transform:translateY(3px); box-shadow:none; }}
+@font-face {{ font-family:"ABC Oracle Edu"; src:url("/images/fonts/ABCOracle-Regular-latin-v1.woff2") format("woff2"); font-weight:400; font-display:swap; }}
+@font-face {{ font-family:"ABC Oracle Edu"; src:url("/images/fonts/ABCOracle-Medium-latin-v1.woff2") format("woff2"); font-weight:500 600; font-display:swap; }}
+@font-face {{ font-family:"ABC Oracle Edu"; src:url("/images/fonts/ABCOracle-Bold-latin-v1.woff2") format("woff2"); font-weight:700; font-display:swap; }}
+* {{ box-sizing:border-box; }}
+body {{ margin:0; background:#fff; color:#3D3733; font-family:"ABC Oracle Edu",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif; font-size:16px; line-height:1.5; }}
+.w {{ max-width:560px; margin:0 auto; padding:0 20px 72px; }}
+.top {{ font-weight:700; font-size:15px; letter-spacing:-0.01em; padding:18px 0 16px; border-bottom:1px solid #3D3733; }}
+h1 {{ font-size:34px; line-height:1.12; font-weight:700; letter-spacing:-0.02em; margin:44px 0 10px; }}
+.d {{ font-size:15px; color:#6f6a66; margin:0 0 40px; }}
+button {{ font:inherit; color:inherit; background:none; border:0; border-radius:0; padding:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }}
+#play {{ display:block; width:100%; height:60px; background:#3D3733; color:#fff; font-size:18px; font-weight:700; letter-spacing:-0.01em; text-align:left; padding:0 20px; }}
 #play.on {{ background:#0BB4FF; }}
-#bar {{ width:100%; margin:26px 0 4px; accent-color:#0BB4FF; }}
-.t {{ display:flex; justify-content:space-between; font-size:14px; color:#777; font-variant-numeric:tabular-nums; }}
-.row {{ display:flex; gap:10px; margin:22px 0 0; flex-wrap:wrap; }}
-.row button {{ flex:1 1 60px; font:inherit; font-size:16px; font-weight:600; padding:12px 6px; border:1px solid #3D3733; border-radius:8px; background:#fff;
-  color:#3D3733; cursor:pointer; }}
-.row button:active {{ transform:translateY(2px); }}
-.row button.on {{ background:#0BB4FF; border-color:#0BB4FF; color:#fff; }}
-.l {{ margin:34px 0 0; font-size:16px; }} .l a {{ color:#3D3733; font-weight:600; }}
-.u {{ margin:26px 0 0; padding:16px 18px; background:#DADFCE; border-radius:8px; font-size:16px; line-height:1.5; }} .u a {{ color:#3D3733; font-weight:700; white-space:nowrap; }}
+#bar {{ -webkit-appearance:none; appearance:none; display:block; width:100%; height:24px; margin:28px 0 0; background:transparent; cursor:pointer; }}
+#bar::-webkit-slider-runnable-track {{ height:2px; background:#3D3733; }}
+#bar::-moz-range-track {{ height:2px; background:#3D3733; }}
+#bar::-webkit-slider-thumb {{ -webkit-appearance:none; width:4px; height:22px; margin-top:-10px; background:#0BB4FF; border:0; border-radius:0; }}
+#bar::-moz-range-thumb {{ width:4px; height:22px; background:#0BB4FF; border:0; border-radius:0; }}
+.t {{ display:flex; justify-content:space-between; font-size:14px; color:#6f6a66; font-variant-numeric:tabular-nums; margin-top:2px; }}
+.row {{ display:flex; margin:34px 0 0; border-top:1px solid #dfe3e6; border-bottom:1px solid #dfe3e6; }}
+.row + .row {{ margin-top:0; border-top:0; }}
+.row button {{ flex:1 1 0; padding:15px 0; font-size:16px; font-weight:500; text-align:left; font-variant-numeric:tabular-nums; }}
+.row button.on {{ color:#0BB4FF; font-weight:700; }}
+.row .k {{ flex:0 0 96px; padding:15px 0; font-size:14px; color:#6f6a66; }}
+.l {{ margin:40px 0 0; font-size:16px; }}
+.l a, .u a {{ color:#3D3733; font-weight:700; text-decoration:none; border-bottom:2px solid #0BB4FF; }}
+.u {{ margin:28px 0 0; padding:20px 0 0; border-top:1px solid #3D3733; font-size:16px; line-height:1.5; max-width:46ch; }}
 </style></head><body><div class="w">
-<h1>Housing at Noon</h1><p class="d">{h.escape(label)} &middot; read by Aziz Sunderji &middot; {minutes_label(secs)}</p>
+<div class="top">Housing at Noon</div>
+<h1>{h.escape(label)}</h1><p class="d">Read by Aziz Sunderji &middot; {minutes_label(secs)}{" &middot; free edition" if upsell else ""}</p>
 <button id="play">Play</button>
 <input id="bar" type="range" min="0" max="1000" value="0" aria-label="Position">
 <div class="t"><span id="cur">0:00</span><span id="dur">0:00</span></div>
-<div class="row"><button id="back">&minus;15 s</button><button id="fwd">+30 s</button></div>
-<div class="row" id="speeds"><button data-r="1" class="on">1&times;</button><button data-r="1.25">1.25&times;</button><button data-r="1.5">1.5&times;</button><button data-r="2">2&times;</button></div>
+<div class="row"><span class="k">Skip</span><button id="back">&minus;15 s</button><button id="fwd">+30 s</button><button disabled></button><button disabled></button></div>
+<div class="row" id="speeds"><span class="k">Speed</span><button data-r="1" class="on">1&times;</button><button data-r="1.25">1.25&times;</button><button data-r="1.5">1.5&times;</button><button data-r="2">2&times;</button></div>
 <p class="l"><a href="{read}">Read this edition</a></p>{upsell}
 <audio id="a" preload="metadata" src="/audio/{date}.mp3{q}"></audio>
 </div><script>
