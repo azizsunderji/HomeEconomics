@@ -527,8 +527,8 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
         is_paper = m["title"].startswith("Paper: ")
         cands = paper_said if is_paper else said.get(n_theme, [])
         after = [p for p in cands if p > last_wi]
-        upto = [p for p in after if score >= 0.5 and p <= idx[j]]
-        spoken_at = upto[-1] if upto else (after[0] if after else None)
+        upto = [p for p in after if score >= 0.5 and p <= idx[j] and words[idx[j]]["s"] - words[p]["s"] <= 30]
+        spoken_at = upto[0] if upto else (after[0] if (after and score < 0.5) else None)
         if score < 0.5 and spoken_at is None:
             raise RuntimeError(f"could not find where “{m['title']}” starts in the recording (best match {score:.0%})")
         wi = idx[j]
