@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Housing at Noon — editor</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/static/favicon.png" sizes="64x64" type="image/png"><link rel="shortcut icon" href="/favicon.ico">
-<link rel="stylesheet" href="/static/style.css?v=20261217recbar"></head>
+<link rel="stylesheet" href="/static/style.css?v=20261217recbar2"></head>
 <body>
 <div class="topbar"><div class="inner">
   <span class="brand">Housing at Noon</span>
@@ -64,12 +64,15 @@
   <button class="btn" id="rbPause" hidden>Pause</button>
   <button class="btn rb-stop" id="rbStop" hidden>Stop</button>
   <span class="rb-time" id="rbTime" hidden>0:00</span>
+  <span class="rb-saved" id="rbSaved"></span>
   <span class="rb-meter"><span id="rbFill"></span></span>
   <select id="rbMic" title="Microphone"><option value="">Microphone</option></select>
   <button class="btn" id="rbPlayFull" hidden></button>
   <button class="btn" id="rbPlayFree" hidden></button>
   <button class="btn primary" id="rbUse" hidden title="Make this recording live: the email gets a Listen link">Use</button>
   <button class="btn" id="rbHide" hidden title="Hide this recording from readers">Hide</button>
+  <button class="btn primary" id="rbFinish" hidden title="Process what was saved so far">Finish</button>
+  <button class="btn danger" id="rbDiscard" hidden title="Throw away the unfinished recording">Discard</button>
   <span class="rb-msg" id="rbMsg"></span>
   <audio id="rbAudio" preload="none"></audio>
 </div></div>
@@ -85,7 +88,7 @@
 <!-- shared by every Image button: opens the camera roll / files on a phone -->
 <input type="file" id="imgFile" accept="image/*,.heic,.heif" hidden>
 <script src="/static/app.js?v=20261217recbar"></script>
-<script src="/static/recbar.js?v=20261217a"></script>
+<script src="/static/recbar.js?v=20261217c"></script>
 <script src="/static/vendor/nspell-2.1.5.min.js"></script>
 <script src="/static/spellrules.js?v=20261028"></script>
 <script src="/static/spell.js?v=20261028"></script>

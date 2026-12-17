@@ -990,3 +990,40 @@ def listen(request: Request, date: str, k: str | None = None, src: str | None = 
         import web
         web.log_view("listen", date, None, src, None, ver == "full", request.headers.get("user-agent"))
     return HTMLResponse(audio.listen_page(date, k if auth.web_token_ok(k) else None, version=ver), headers={"Cache-Control": "no-store"})
+
+
+# Saving while recording (audio.py, "saving while recording"): the editor posts the recording in pieces as he reads.
+@app.post("/api/audio/{date}/part")
+async def audio_part(request: Request, date: str, seg: str = Query(...), ext: str = Query("webm"), offset: int = Query(...), secs: float = Query(0)):
+    _require(request)
+    date = _audio_date(date)
+    data = await request.body()
+    try:
+        return audio.seg_append(date, seg, ext, offset, data, secs)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/audio/{date}/segments")
+def audio_segments(request: Request, date: str):
+    _require(request)
+    return audio.segments(_audio_date(date))
+
+
+@app.delete("/api/audio/{date}/segments")
+def audio_segments_discard(request: Request, date: str, seg: str | None = None):
+    _require(request)
+    return audio.seg_discard(_audio_date(date), seg)
+
+
+@app.post("/api/audio/{date}/finish")
+def audio_finish(request: Request, date: str):
+    """Join what was saved while recording and process it."""
+    _require(request)
+    date = _audio_date(date)
+    try:
+        raw = audio.seg_finish(date)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    audio.process_async(date, raw)
+    return dict(audio.status(date), date=date)

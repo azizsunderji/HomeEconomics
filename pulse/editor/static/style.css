@@ -244,3 +244,5 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .recbar select { flex: 0 1 150px; min-width: 0; max-width: 150px; font: inherit; font-size: 12px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: inherit; }
 .recbar .rb-msg { flex: 0 1 auto; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .recbar .rb-msg.err { color: var(--red); cursor: pointer; } .recbar .rb-msg.ok { color: var(--green, #67A275); font-weight: 700; }
+.recbar .rb-saved { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.recbar .rb-saved.ok { color: var(--green, #67A275); font-weight: 700; } .recbar .rb-saved.err { color: var(--red); font-weight: 700; }

@@ -8,6 +8,54 @@
   const $ = s => bar.querySelector(s);
   const fmt = s => Math.floor(s / 60) + ':' + ('0' + Math.floor(s % 60)).slice(-2);
   let date = null, stream = null, ctx = null, raf = 0, rec = null, chunks = [], started = 0, pausedMs = 0, pauseAt = 0, tick = 0, idleOff = 0, last = null, st = null;
+  // saving while recording: each run of the recorder is a "segment" sent to the server in pieces as he reads
+  let seg = null, segExt = 'webm', sent = 0, queue = [], pumping = false, savedSecs = 0, failing = 0, broken = false, prior = 0, stopping = false;
+  const saved = $('#rbSaved'), sleep = ms => new Promise(r => setTimeout(r, ms));
+  function paintSaved() {
+    if (!seg) { saved.textContent = ''; return; }
+    const total = prior + savedSecs;
+    saved.textContent = failing > 1 ? 'not saving, retrying…' : ('saved ' + fmt(total));
+    saved.className = 'rb-saved' + (failing > 1 ? ' err' : ' ok');
+    saved.title = failing > 1 ? 'The server is not answering. The recording is kept in this page and will be sent when the connection returns. Do not close the page.' : 'This much of the recording is stored on the server.';
+  }
+  async function pump() {
+    if (pumping) return; pumping = true;
+    while (queue.length && !broken) {
+      const q = queue[0];
+      try {
+        const r = await fetch('/api/audio/' + date + '/part?seg=' + seg + '&ext=' + segExt + '&offset=' + sent + '&secs=' + q.secs.toFixed(1), { method: 'POST', body: q.blob });
+        if (r.status === 401) { location.href = '/login'; return; }
+        const d = await r.json();
+        if (r.ok && d.ok) { sent = d.size; }
+        else if (r.ok && d.size === sent + q.blob.size) { sent = d.size; }     // it had arrived; only the answer was lost
+        else if (r.ok) { broken = true; break; }                               // the server's copy does not match: start a fresh segment below
+        else throw new Error(d.detail || ('HTTP ' + r.status));
+        savedSecs = q.secs; queue.shift(); failing = 0; paintSaved();
+      } catch (e) { failing++; paintSaved(); await sleep(Math.min(15000, 1500 * failing)); }
+    }
+    pumping = false;
+    if (broken) {            // resend this run from the copy held in the page, as a new segment
+      const old = seg; broken = false; seg = String(Date.now()); sent = 0; savedSecs = 0;
+      queue = chunks.map(c => ({ blob: c.blob, secs: c.secs }));
+      try { await fetch('/api/audio/' + date + '/segments?seg=' + old, { method: 'DELETE' }); } catch (_) { /* cleaned on finish */ }
+      pump();
+    }
+  }
+  async function finishSaved() {
+    stopping = true; note('Saving the last seconds…');
+    for (let i = 0; i < 2400 && (queue.length || pumping); i++) await sleep(250);     // up to 10 minutes; the page says if it is retrying
+    try {
+      await api('POST', '/api/audio/' + date + '/finish'); seg = null; prior = 0; paintSaved(); pending(null); note('Processing…'); poll();
+    } catch (e) { mode('idle'); note('Could not finish: ' + e.message + '. What was saved is still on the server: reload the page.', 'err'); }
+    stopping = false;
+  }
+  function pending(p) {      // an unfinished recording is on the server
+    const has = !!(p && p.segments && p.segments.length);
+    prior = has ? p.secs : 0;
+    $('#rbFinish').hidden = !has || bar.dataset.mode !== 'idle'; $('#rbDiscard').hidden = !has || bar.dataset.mode !== 'idle';
+    $('#rbRec').lastChild.textContent = has ? 'Continue' : 'Rec';
+    if (has && bar.dataset.mode === 'idle') { results(null); note('Unfinished recording saved: ' + fmt(p.secs), 'ok'); }
+  }
   const micSel = $('#rbMic'), fill = $('#rbFill'), msg = $('#rbMsg'), player = $('#rbAudio');
   function note(t, cls) { msg.textContent = t || ''; msg.className = 'rb-msg' + (cls ? ' ' + cls : ''); msg.title = t || ''; }
   async function api(method, path, body) {
@@ -58,23 +106,25 @@
     $('#rbTime').hidden = m === 'idle' || m === 'busy';
   }
   const elapsed = () => (Date.now() - started - pausedMs - (pauseAt ? Date.now() - pauseAt : 0)) / 1000;
-  window.addEventListener('beforeunload', ev => { if (rec && rec.state !== 'inactive') { ev.preventDefault(); ev.returnValue = ''; } });
+  window.addEventListener('beforeunload', ev => { if ((rec && rec.state !== 'inactive') || stopping) { ev.preventDefault(); ev.returnValue = ''; } });
   $('#rbRec').addEventListener('click', async () => {
     try {
       clearTimeout(idleOff); player.pause();
       if (!stream || !stream.active) await openMic(micSel.value || null);
       const m = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
       chunks = []; rec = new MediaRecorder(stream, m ? { mimeType: m, audioBitsPerSecond: 192000 } : undefined);
-      rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-      rec.onstop = () => { clearInterval(tick); const type = rec.mimeType || m || 'audio/webm'; closeMic(); upload(new Blob(chunks, { type }), type.indexOf('mp4') >= 0 ? 'm4a' : 'webm'); };
-      rec.start(5000); started = Date.now(); pausedMs = 0; pauseAt = 0; $('#rbTime').textContent = '0:00';
-      tick = setInterval(() => { $('#rbTime').textContent = fmt(elapsed()); }, 250);
-      mode('rec'); note(''); results(null);
+      segExt = (rec.mimeType || m || '').indexOf('mp4') >= 0 ? 'm4a' : 'webm';
+      seg = String(Date.now()); sent = 0; queue = []; savedSecs = 0; failing = 0; broken = false;
+      rec.ondataavailable = e => { if (e.data && e.data.size) { const c = { blob: e.data, secs: elapsed() }; chunks.push(c); queue.push(c); pump(); } };
+      rec.onstop = () => { clearInterval(tick); closeMic(); finishSaved(); };
+      rec.start(4000); started = Date.now(); pausedMs = 0; pauseAt = 0; $('#rbTime').textContent = fmt(prior);
+      tick = setInterval(() => { $('#rbTime').textContent = fmt(prior + elapsed()); }, 250);
+      mode('rec'); note(''); results(null); $('#rbFinish').hidden = true; $('#rbDiscard').hidden = true; paintSaved();
     } catch (e) { note('Could not record: ' + e.message, 'err'); }
   });
   $('#rbPause').addEventListener('click', () => {
     if (!rec) return;
-    if (rec.state === 'recording') { rec.pause(); pauseAt = Date.now(); mode('paused'); }
+    if (rec.state === 'recording') { rec.pause(); rec.requestData(); pauseAt = Date.now(); mode('paused'); }
     else if (rec.state === 'paused') { rec.resume(); pausedMs += Date.now() - pauseAt; pauseAt = 0; mode('rec'); }
   });
   $('#rbStop').addEventListener('click', () => { if (rec && rec.state !== 'inactive') { mode('busy'); rec.stop(); } });
@@ -125,10 +175,18 @@
     b.classList.remove('busy'); b.disabled = false;
   }
   $('#rbUse').addEventListener('click', () => approve(true)); $('#rbHide').addEventListener('click', () => approve(false));
+  $('#rbFinish').addEventListener('click', async () => { mode('busy'); $('#rbFinish').hidden = true; $('#rbDiscard').hidden = true; await finishSaved(); });
+  $('#rbDiscard').addEventListener('click', async () => {
+    const b = $('#rbDiscard');
+    if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Press again'; setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Discard'; }, 4000); return; }
+    b.classList.remove('armed'); b.textContent = 'Discard';
+    try { await api('DELETE', '/api/audio/' + date + '/segments'); pending(null); note(''); show(await api('GET', '/api/audio/' + date)); } catch (e) { note(e.message, 'err'); }
+  });
 
   async function start(d) {
     if (!d || d === date) return; date = d; mode('idle');
     try { const s = await api('GET', '/api/audio/' + date); show(s); if (s.state === 'processing' || (s.free || {}).state === 'processing') { mode('busy'); poll(); } } catch (e) { note(e.message, 'err'); }
+    try { pending(await api('GET', '/api/audio/' + date + '/segments')); } catch (_) { /* older server */ }
     try { const p = navigator.permissions && await navigator.permissions.query({ name: 'microphone' }); if (p && p.state === 'granted') await listMics(); } catch (_) { /* Safari: labels appear on first use */ }
   }
   document.addEventListener('noon:date', e => start(e.detail));

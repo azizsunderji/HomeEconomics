@@ -656,3 +656,90 @@ def build_free(date: str, draft: dict) -> dict:
         logger.warning(f"free audio not made for {date}: {e}")
         free = {"state": "error", "error": str(e)[:300]}
     return _write_meta(date, free=free, produced=produced)
+
+
+# ── saving while recording (owner, 17 Dec 2026): a reading takes 20-30 minutes; "I'd want to be able to pause and continue,
+# and also to be sure that any work that I've done is saved ... like how my Zoom recordings are recorded in the cloud ...
+# even if I lose my connection or my computer blows up" ──
+# The editor sends the recording to the server every few seconds while he reads. Each run of the recorder is a
+# "segment" file in raw/: <date>.seg-<id>.<ext> plus <date>.seg-<id>.json ({secs}). If the browser dies, the segment is
+# already here; he can continue (a new segment) or finish with what was saved. Finishing joins the segments in order
+# into one raw file and processes it as usual.
+SEG_RE = re.compile(r"^\d{10,16}$")
+PART_MAX = 16 * 1024 * 1024
+
+
+def _seg_files(date: str) -> list[Path]:
+    return sorted(p for p in RAW_DIR.glob(f"{date}.seg-*") if p.suffix != ".json")
+
+
+def seg_append(date: str, seg: str, ext: str, offset: int, data: bytes, secs: float) -> dict:
+    """Append one piece. `offset` must equal the bytes already stored for this segment (so a repeat or a gap is caught)."""
+    if not DATE_RE.match(date) or not SEG_RE.match(seg):
+        raise ValueError("bad segment")
+    ext = ext.lower().lstrip(".")
+    ext = ext if ext in EXTS else "webm"
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    path = RAW_DIR / f"{date}.seg-{seg}.{ext}"
+    with _LOCK:
+        size = path.stat().st_size if path.exists() else 0
+        if offset != size:
+            return {"ok": False, "size": size}
+        if not data or len(data) > PART_MAX:
+            raise ValueError("bad piece size")
+        if size + len(data) > MAX_BYTES or not free_space_ok():
+            raise ValueError("the server cannot store more of this recording (size limit or disk nearly full)")
+        with open(path, "ab") as f:
+            f.write(data)
+        path.with_suffix(".json").write_text(json.dumps({"secs": round(float(secs or 0), 1), "updated": datetime.now(timezone.utc).isoformat(timespec="seconds")}))
+        return {"ok": True, "size": size + len(data)}
+
+
+def segments(date: str) -> dict:
+    """Unfinished recording saved on the server for this date: segments in order, total seconds and bytes."""
+    out = []
+    for p in _seg_files(date) if DATE_RE.match(date) else []:
+        try:
+            meta = json.loads(p.with_suffix(".json").read_text())
+        except (OSError, ValueError):
+            meta = {}
+        out.append({"seg": p.stem.split(".seg-")[-1], "ext": p.suffix.lstrip("."), "bytes": p.stat().st_size, "secs": meta.get("secs") or 0, "updated": meta.get("updated")})
+    return {"segments": out, "secs": round(sum(s["secs"] for s in out), 1), "bytes": sum(s["bytes"] for s in out)}
+
+
+def seg_discard(date: str, seg: str | None = None) -> dict:
+    for p in _seg_files(date) if DATE_RE.match(date) else []:
+        if seg is None or p.stem.endswith(f".seg-{seg}"):
+            p.unlink(missing_ok=True)
+            p.with_suffix(".json").unlink(missing_ok=True)
+    return segments(date)
+
+
+def seg_finish(date: str) -> Path:
+    """Join the saved segments into one raw file (a single segment is just renamed). Raises ValueError if there are none."""
+    files = [p for p in _seg_files(date) if p.stat().st_size > 2000]
+    if not files:
+        raise ValueError("nothing has been saved for that date")
+    stamp = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+    if len(files) == 1:
+        dest = RAW_DIR / f"{date}-{stamp}{files[0].suffix}"
+        files[0].replace(dest)
+    else:
+        dest = RAW_DIR / f"{date}-{stamp}.flac"
+        ins = [x for p in files for x in ("-i", str(p))]
+        graph = "".join(f"[{i}:a]aresample=48000,aformat=channel_layouts=mono[a{i}];" for i in range(len(files))) + \
+            "".join(f"[a{i}]" for i in range(len(files))) + f"concat=n={len(files)}:v=0:a=1[o]"
+        r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *ins, "-filter_complex", graph, "-map", "[o]", str(dest)],
+                           capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
+        if r.returncode != 0 or not dest.exists():
+            dest.unlink(missing_ok=True)
+            raise ValueError("the saved parts could not be joined: " + (r.stderr or "").strip()[-200:])
+    seg_discard(date)
+    cutoff = datetime.now(timezone.utc).timestamp() - 14 * 86400       # raw takes are kept two weeks (the disk is small)
+    for p in RAW_DIR.glob("*"):
+        try:
+            if p.is_file() and p != dest and p.stat().st_mtime < cutoff:
+                p.unlink()
+        except OSError:
+            pass
+    return dest
