@@ -509,10 +509,13 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
     ORD = {w: n + 1 for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
     said, paper_said = {}, []
     for i in range(len(words) - 2):
-        if spoken[i] == "theme" and spoken[i + 1] == "number":
-            raw3 = re.sub(r"[^a-z0-9]", "", _fold(words[i + 2]["w"]))
+        if spoken[i] == "theme":
+            has_number = spoken[i + 1] == "number"
+            raw3 = re.sub(r"[^a-z0-9]", "", _fold(words[i + (2 if has_number else 1)]["w"]))
             num = ORD.get(raw3) or (int(raw3) if raw3.isdigit() and 0 < int(raw3) <= 30 else None)
-            if num:
+            # "Theme three ..." without "number" counts only when it opens a sentence
+            opens = words[i]["w"].strip()[:1].isupper() or (i > 0 and words[i]["s"] - words[i - 1]["e"] >= 0.35)
+            if num and (has_number or opens):
                 said.setdefault(num, []).append(i)
         if spoken[i] == "paper" and spoken[i + 1] == "of" and i + 3 < len(words) and spoken[i + 3] == "day":
             paper_said.append(i)
@@ -523,7 +526,9 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
         j, score = _locate(m["anchor"], seq, lo)
         is_paper = m["title"].startswith("Paper: ")
         cands = paper_said if is_paper else said.get(n_theme, [])
-        spoken_at = next((p for p in cands if p > last_wi), None)
+        after = [p for p in cands if p > last_wi]
+        upto = [p for p in after if score >= 0.5 and p <= idx[j]]
+        spoken_at = upto[-1] if upto else (after[0] if after else None)
         if score < 0.5 and spoken_at is None:
             raise RuntimeError(f"could not find where “{m['title']}” starts in the recording (best match {score:.0%})")
         wi = idx[j]
