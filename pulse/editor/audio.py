@@ -475,6 +475,10 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
             back = [k for k in range(max(0, wi - 6), wi) if spoken[k] == "paper"]
             if back:
                 wi = back[-1]
+        else:                                   # he says "Theme number one today is ..." before the title: keep it with the theme
+            back = [k for k in range(max(0, wi - 8), wi) if spoken[k] == "theme"]
+            if back:
+                wi = back[-1]
         # cut in the middle of the pause before the theme's first word
         m["start"] = round((words[wi - 1]["e"] + words[wi]["s"]) / 2, 2) if wi > 0 else 0.0
         m["score"] = round(score, 2)
