@@ -220,6 +220,11 @@ def process(date: str, raw: Path) -> dict:
         m = _write_meta(date, state="ready", approved=False, duration=dur, bytes=mp3_path(date).stat().st_size, error=None,
                         free={"state": "processing"})
         logger.info(f"audio ready: {date} {dur}s {m['bytes']:,} bytes from {raw.name}")
+        try:                                                      # long pauses out before the versions are cut
+            t = tighten_pauses(date)
+            _write_meta(date, tightened=t, duration=_duration(voice_path(date)))
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"pauses not tightened for {date}: {e}")
         return refresh_free(date)
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
@@ -490,6 +495,43 @@ def _locate(anchor: list[str], spoken: list[str], lo: int) -> tuple[int, float]:
     return max(lo, best_i), best
 
 
+MAX_PAUSE, PAUSE_AFTER, PAUSE_BEFORE = 1.5, 0.6, 0.45
+
+
+def tighten_pauses(date: str) -> dict:
+    """Shorten every pause over MAX_PAUSE seconds in the cleaned take to PAUSE_AFTER + PAUSE_BEFORE. Returns
+    {"pauses": n, "removed": seconds}. The cached transcript is shifted to the new timing."""
+    v = voice_path(date)
+    words = transcribe(date)
+    cuts = []
+    for i in range(1, len(words)):
+        e, st = words[i - 1]["e"], words[i]["s"]
+        if st - e > MAX_PAUSE:
+            cuts.append((round(e + PAUSE_AFTER, 3), round(st - PAUSE_BEFORE, 3)))
+    if not cuts:
+        return {"pauses": 0, "removed": 0.0}
+    keep, cur = [], 0.0
+    for c0, c1 in cuts:
+        keep.append((cur, c0))
+        cur = c1
+    keep.append((cur, None))
+    g = "".join(f"[0:a]atrim=start={x}" + (f":end={y}" if y is not None else "") + ",asetpts=PTS-STARTPTS,afade=t=in:d=0.015"
+                + (f",afade=t=out:st={y - x - 0.015:.3f}:d=0.015" if y is not None else "") + f"[k{i}];" for i, (x, y) in enumerate(keep))
+    g += "".join(f"[k{i}]" for i in range(len(keep))) + f"concat=n={len(keep)}:v=0:a=1[o]"
+    tmp = AUDIO_DIR / f"{date}.voice.tight.mp3"
+    r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(v), "-filter_complex", g, "-map", "[o]",
+                        "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "96k", str(tmp)], capture_output=True, text=True, timeout=1200, stdin=subprocess.DEVNULL)
+    if r.returncode != 0 or not tmp.exists():
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError((r.stderr or "could not tighten pauses").strip()[-300:])
+    def shift(t: float) -> float:
+        return round(t - sum(min(t, c1) - c0 for c0, c1 in cuts if t > c0), 3)
+    new = [{"w": w["w"], "s": shift(w["s"]), "e": shift(w["e"])} for w in words]
+    tmp.replace(v)
+    _words_path(date).write_text(json.dumps({"bytes": v.stat().st_size, "words": new}))
+    return {"pauses": len(cuts), "removed": round(sum(c1 - c0 for c0, c1 in cuts), 1)}
+
+
 def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
     """Where each theme starts in the take, and which stretches the free version keeps."""
     from delivery import email_lunch as el
@@ -534,6 +576,12 @@ def plan_free(date: str, draft: dict, words: list[dict]) -> dict:
         wi = idx[j]
         if spoken_at is not None and (score < 0.5 or spoken_at <= wi):
             wi = spoken_at                                         # start where he announces it
+            for _ in range(8):                                     # ... including lead-in words said in the same breath ("And finally, today's ...")
+                if wi <= 0 or words[wi]["s"] - words[wi - 1]["e"] >= 0.45:
+                    break
+                wi -= 1
+            else:
+                wi = spoken_at                                     # no pause within eight words: leave it at the announcement
             j = next((q for q, v in enumerate(idx) if v >= wi), j)
             score = max(score, 0.5)
             m["start"] = round((words[wi - 1]["e"] + words[wi]["s"]) / 2, 2) if wi > 0 else 0.0
