@@ -829,7 +829,7 @@
   // unmark them, so editing a line never means retyping its highlight. Free readers see only the first sentence of My
   // take on premium themes; an empty take drops the line.
   const SCAN_FIELDS = [['what_happened', 'What happened'], ['why_it_matters', 'Why it matters'],
-                       ['my_take', 'My take (free readers see only its first sentence on premium themes; leave empty for none)']];
+                       ['my_take', 'My take (shown as "My take: ..."; free readers see only its first sentence on premium themes; leave empty for none)']];
   const removedTakes = new Map();   // entry -> the take that × Remove took away, for Undo remove
   function scanToHtml(t) { return esc(t || '').replace(/==(.+?)==/g, '<mark>$1</mark>').replace(/==/g, ''); }
   function scanFromEl(el) {
@@ -872,7 +872,6 @@
     } else {
       foldOldHighlights(s);
       box.innerHTML = '<div class="scanhead"><span class="sub">Summary</span><span class="scanbtns">' +
-        '<button class="btn hlbtn" data-scan="mark" title="Select words in a line, then press this (or Cmd/Ctrl+Shift+H)">Highlight</button>' +
         '<button class="btn" data-scan="redraft">Redraft from text</button></span></div>' +
         SCAN_FIELDS.map(([k, lab]) =>
           '<div class="field scanf"><label>' + esc(lab) +

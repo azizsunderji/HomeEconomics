@@ -1627,36 +1627,24 @@ def _scan_unmark(text) -> str:
 
 
 def _scan_mark(text: str, phrase: str | None = None) -> str:
-    """Escaped line with its highlight in soft yellow. The highlight lives in the text as ==words== (owner, 18 Dec 2026:
-    edits around it keep it); a line without markers falls back to the older separate phrase, if found in the text."""
-    span = (f'<span style="background-color:{SCAN_HL}; border-radius:0.25em; padding:0.125em 0; color:inherit; '
-            f'box-decoration-break:clone; -webkit-box-decoration-break:clone;">')
-    raw = str(text or "")
-    if "==" in raw:
-        out, pos = [], 0
-        for m in _SCAN_MARK_RE.finditer(raw):
-            out.append(_esc(raw[pos:m.start()].replace("==", "")))
-            out.append(span + _esc(m.group(1)) + "</span>")
-            pos = m.end()
-        out.append(_esc(raw[pos:].replace("==", "")))
-        return "".join(out)
-    t = _esc(raw)
-    p = _esc(phrase or "")
-    if not p or p not in t:
-        return t
-    return t.replace(p, span + p + "</span>", 1)
+    """Escaped summary line. Highlights are off (owner, 18 Dec 2026: "the yellow highlighting is really quite ugly"):
+    any ==markers== left in a line are dropped."""
+    return _esc(_scan_unmark(text))
 
 
 def _scan_row(key: str, inner: str, last: bool = False) -> str:
+    """One summary bullet (owner, 18 Dec 2026: bullets instead of labels; only the take gets a preamble, "My take:",
+    in the same style as the rest of the line)."""
+    if key in ("my_take", "verdict"):
+        inner = "My take: " + inner
     return (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 {0 if last else SCAN_ROW_GAP}px 0;"><tr>'
-            f'<td width="{SCAN_COL}" align="left" valign="top" style="width:{SCAN_COL}px; min-width:{SCAN_COL}px; '
-            f'text-align:left; padding:{SCAN_LABEL_PAD}px 0 0 0; vertical-align:top; font-family:{FONT}; color:{INK}; '
-            f'line-height:1.45; {_SCAN_CAPS}">{_SCAN_LABELS[key]}</td>'
+            f'<td width="22" valign="top" style="width:22px; min-width:22px; vertical-align:top; font-family:{FONT}; '
+            f'font-size:17px; line-height:1.5; color:{INK};">&bull;</td>'
             f'<td valign="top" style="vertical-align:top; font-family:{FONT}; font-size:17px; line-height:1.5; '
             f'color:{INK};">{inner}</td></tr></table>')
 
 
-_SENT_END = re.compile(r'(?<=[.!?])\s+(?=[A-Z"\u201c\u2018\'(])')
+_SENT_END = re.compile(r'(?<=[.!?])\s+(?=[A-Z"“‘\'(])')
 
 
 def _scan_first_sentence(text: str) -> str:
@@ -1732,8 +1720,8 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
     s = e.get("scan") or {}
     hl = s.get("highlights") or {}
     box = (f'<table cellpadding="0" cellspacing="0" style="margin:0 0 12px 0;"><tr>'
-           f'<td align="center" valign="middle" width="24" height="24" style="background:#EFEFEF; border-radius:3px; '
-           f'width:24px; height:24px; padding:0; text-align:center; font-family:{FONT}; font-size:13px; line-height:1; '
+           f'<td align="center" valign="middle" width="22" height="22" style="border:1.5px solid {INK}; border-radius:3px; '
+           f'width:22px; height:22px; padding:0; text-align:center; font-family:{FONT}; font-size:12px; line-height:1; '
            f'font-weight:700; color:{INK};">{num}</td></tr></table>')
     head = (f'<a name="t{num}" id="t{num}"></a>' + _scan_rule(SCAN_GAP) + box
             + f'<div class="hl" style="font-family:{FONT}; font-size:25px; line-height:1.25; font-weight:700; '
@@ -1751,7 +1739,7 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
             rows += _scan_row("my_take", _scan_mark(_scan_first_sentence(take), hl.get("my_take")) + "&nbsp; "
                               + up("Upgrade to read why"), last=True)
         else:
-            rows += (f'<div style="margin:{SCAN_ROW_GAP}px 0 0 {SCAN_COL}px; font-family:{FONT}; font-size:17px; '
+            rows += (f'<div style="margin:{SCAN_ROW_GAP}px 0 0 22px; font-family:{FONT}; font-size:17px; '
                      f'line-height:1.5;">{up("Upgrade to read the full theme")}</div>')
         inner = head + rows
     else:
