@@ -360,35 +360,6 @@ jobs:
         # --to aziz@home-economics.us.
         run: python delivery/pipeline_health_report.py --variant v3 --dry-run --out "${{ github.workspace }}/pulse/data/pipeline_health_latest.html" || echo "Health report (v3.1) failed — continuing without"
 
-      - name: "Keep the newest briefings as a run artifact (fallback when the Dropbox push fails)"
-        # 18 Dec 2026: Dropbox refused every write (too_many_write_operations) for 40 minutes on two runs in a
-        # row, so the brief never reached the noon server and there was no draft. A small database holding only
-        # the newest briefings rows lets the server fetch the brief from GitHub instead:
-        #   gh run download <run id> -n noon-brief  ->  PULSE_DB=<dir>/noon_brief.db python cli.py ingest
-        if: always() && steps.guard.outputs.should_run == 'true'
-        run: |
-          python - <<'PY'
-          import sqlite3
-          src = sqlite3.connect("pulse/data/pulse.db")
-          ddl = src.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='briefings'").fetchone()[0]
-          cols = [r[1] for r in src.execute("PRAGMA table_info(briefings)")]
-          rows = src.execute("SELECT * FROM briefings ORDER BY id DESC LIMIT 40").fetchall()
-          out = sqlite3.connect("noon_brief.db")
-          out.execute(ddl)
-          out.executemany(f"INSERT INTO briefings ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", rows)
-          out.commit()
-          print(len(rows), "briefings rows kept; newest", rows[0][0] if rows else None)
-          PY
-
-      - name: Upload the briefings artifact
-        if: always() && steps.guard.outputs.should_run == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: noon-brief
-          path: noon_brief.db
-          retention-days: 3
-          if-no-files-found: warn
-
       - name: Push DB back to Dropbox
         # Run even on failure, but only if the guard let us proceed past the check.
         if: always() && steps.guard.outputs.should_run == 'true'
