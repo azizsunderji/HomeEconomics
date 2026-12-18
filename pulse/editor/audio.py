@@ -261,6 +261,10 @@ def listen_urls(date: str) -> dict:
     the premium email gets a link, and it carries the premium web key."""
     if not date or not available(date):
         return {}
+    # Owner, 18 Dec 2026: "until I say otherwise, let's not include the audio edition". While this file exists no
+    # email, web page, LinkedIn or X article carries a Listen link (recordings are kept). Delete the file to resume.
+    if (Path.home() / "work" / "noon" / "audio_paused").exists():
+        return {}
     base = f"{paths.BASE_URL}/listen/{date}"
     mode = audience()
     if mode == "all":
