@@ -260,3 +260,4 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 
 .xbtn { margin-left: 8px; font: inherit; font-size: 11px; letter-spacing: 0.5px; text-transform: none; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; cursor: pointer; }
 .xbtn:hover { color: var(--red, #F4743B); border-color: var(--red, #F4743B); }
+.xbtn.undo { color: var(--blue, #0BB4FF); border-color: var(--blue, #0BB4FF); }
