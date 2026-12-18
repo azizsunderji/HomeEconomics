@@ -872,6 +872,7 @@
     } else {
       foldOldHighlights(s);
       box.innerHTML = '<div class="scanhead"><span class="sub">Summary</span><span class="scanbtns">' +
+        '<button class="btn hlbtn" data-scan="mark" title="Select words in a line, then press this (or Cmd/Ctrl+Shift+H)">Highlight</button>' +
         '<button class="btn" data-scan="redraft">Redraft from text</button></span></div>' +
         SCAN_FIELDS.map(([k, lab]) =>
           '<div class="field scanf"><label>' + esc(lab) +

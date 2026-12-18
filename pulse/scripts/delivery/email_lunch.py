@@ -1606,7 +1606,7 @@ SCAN_ROW_GAP = 16
 SCAN_COL = 99                       # label column: widest label word ("HAPPENED") + 28
 SCAN_LABEL_PAD = 7                  # puts each label's first baseline on its text's first baseline
 SCAN_DETAIL = (23, 22)              # margins above and below "The detail" (28 px between letters each side)
-SCAN_HL = "#FFF0A0"
+SCAN_HL = "#D6F1FF"                 # light brand blue (owner, 18 Dec 2026)
 SCAN_SIGNUP = "https://homeeconomics.us/noon?src=share"
 _SCAN_CAPS = "font-size:11.5px; letter-spacing:0.08em; text-transform:uppercase;"
 _SCAN_LABELS = {"what_happened": "What<br>happened", "why_it_matters": "Why it<br>matters", "my_take": "My take",
@@ -1627,9 +1627,25 @@ def _scan_unmark(text) -> str:
 
 
 def _scan_mark(text: str, phrase: str | None = None) -> str:
-    """Escaped summary line. Highlights are off (owner, 18 Dec 2026: "the yellow highlighting is really quite ugly"):
-    any ==markers== left in a line are dropped."""
-    return _esc(_scan_unmark(text))
+    """Escaped summary line with its highlight as a light brand-blue wash (owner, 18 Dec 2026: yellow was "ugly"; light
+    blue chosen over a blue marker stroke, a blue underline, green and bold). The highlight lives in the text as
+    ==words== so edits around it keep it; a line without markers falls back to the older separate phrase."""
+    span = (f'<span style="background-color:{SCAN_HL}; border-radius:0.25em; padding:0.1em 0.05em; color:inherit; '
+            f'box-decoration-break:clone; -webkit-box-decoration-break:clone;">')
+    raw = str(text or "")
+    if "==" in raw:
+        out, pos = [], 0
+        for m in _SCAN_MARK_RE.finditer(raw):
+            out.append(_esc(raw[pos:m.start()].replace("==", "")))
+            out.append(span + _esc(m.group(1)) + "</span>")
+            pos = m.end()
+        out.append(_esc(raw[pos:].replace("==", "")))
+        return "".join(out)
+    t = _esc(raw)
+    p = _esc(phrase or "")
+    if not p or p not in t:
+        return t
+    return t.replace(p, span + p + "</span>", 1)
 
 
 def _scan_row(key: str, inner: str, last: bool = False) -> str:
