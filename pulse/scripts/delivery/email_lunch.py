@@ -1637,6 +1637,16 @@ def _scan_row(key: str, inner: str, last: bool = False) -> str:
             f'color:{INK};">{inner}</td></tr></table>')
 
 
+_SENT_END = re.compile(r'(?<=[.!?])\s+(?=[A-Z"\u201c\u2018\'(])')
+
+
+def _scan_first_sentence(text: str) -> str:
+    """The first sentence of My take: the free edition's tease for a premium theme (owner, 18 Dec 2026: one take, not
+    a separate verdict). Splits only where a sentence end is followed by a capital, so "Jan. 4" or "U.S. homes" hold."""
+    t = " ".join(str(text or "").split())
+    return _SENT_END.split(t, maxsplit=1)[0] if t else ""
+
+
 def _scan_title(e: dict) -> str:
     """The theme's own title when it is already short (the owner edits titles in the editor), else the drafted one."""
     t = _cap_title(e.get("title") or "")
@@ -1677,7 +1687,7 @@ def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
     body = [top, "", title.upper(), "", f"What happened: {s.get('what_happened', '')}", "",
             f"Why it matters: {s.get('why_it_matters', '')}", ""]
     if locked:
-        body += [f"My take: {s.get('verdict', '')} (The reasons are in the premium edition: {UPGRADE_URL})"]
+        body += [f"My take: {_scan_first_sentence(s.get('my_take') or s.get('verdict'))} (The rest is in the premium edition: {UPGRADE_URL})"]
     else:
         body += [f"My take: {s.get('my_take', '')}", "", "THE DETAIL", "", _scan_plain(e.get("summary")), "",
                  f"Charts and links: {url}"]
@@ -1711,7 +1721,8 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
     if locked:
         up = (f'<span style="white-space:nowrap;"><a href="{UPGRADE_URL}" target="_blank" style="color:{BLUE}; '
               f'font-weight:600; text-decoration:none;">Upgrade to read why &rarr;</a></span>')
-        rows += _scan_row("verdict", _scan_mark(s.get("verdict", ""), hl.get("verdict")) + "&nbsp; " + up, last=True)
+        tease = _scan_first_sentence(s.get("my_take") or s.get("verdict"))
+        rows += _scan_row("my_take", _scan_mark(tease, hl.get("my_take")) + "&nbsp; " + up, last=True)
         inner = head + rows
     else:
         summary = _fix_sentence_starts((e.get("summary") or "").strip())

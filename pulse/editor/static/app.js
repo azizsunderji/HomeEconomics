@@ -823,12 +823,12 @@
     });
     renderDeleted(); counts();
   }
-  // ── scannable summary (owner, 18 Dec 2026): What happened / Why it matters / My take / free-edition verdict, each
+  // ── scannable summary (owner, 18 Dec 2026): What happened / Why it matters / My take, each
   // with its highlighted phrase; drafted automatically, edited here, saved with the draft; Redraft redoes them from the
   // theme's current text. The email shows them above the theme; the verdict replaces My take for premium themes in the
   // free edition.
-  const SCAN_FIELDS = [['what_happened', 'What happened'], ['why_it_matters', 'Why it matters'], ['my_take', 'My take'],
-                       ['verdict', 'Verdict (free edition, premium themes)']];
+  const SCAN_FIELDS = [['what_happened', 'What happened'], ['why_it_matters', 'Why it matters'],
+                       ['my_take', 'My take (free readers see only its first sentence on premium themes)']];
   function renderScan(i) {
     const box = $('.scan[data-idx="' + i + '"]'); if (!box) return;
     const e = state.json.entries[i], s = e.scan;

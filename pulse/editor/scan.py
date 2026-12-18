@@ -5,7 +5,6 @@ theme's own text, stored on the entry as entry["scan"]:
   what_happened   one or two sentences
   why_it_matters  one or two sentences
   my_take         the owner's view as stated in the theme (first person); if none is stated, what to watch
-  verdict         the free edition's tease: where he comes down, without the reasons (about 12 words)
   highlights      {field: exact phrase in that field} for the soft-yellow highlight, one per line
 The owner edits them before the send. draft_theme() drafts one theme; draft_all() drafts every theme in parallel."""
 from __future__ import annotations
@@ -19,7 +18,7 @@ from datetime import datetime, timezone
 
 logger = logging.getLogger("noon.scan")
 MODEL = os.environ.get("NOON_SCAN_MODEL", "claude-opus-5-5")
-FIELDS = ("what_happened", "why_it_matters", "my_take", "verdict")
+FIELDS = ("what_happened", "why_it_matters", "my_take")
 
 SYSTEM = """You write the scannable summary for one theme of Housing at Noon, a daily US housing-market brief by Aziz
 Sunderji. Use ONLY facts stated in the theme text; never add numbers, names or claims that are not in it.
@@ -30,12 +29,12 @@ Return JSON only, with keys:
    keeping the main fact or claim and not overstating it; if the given title already fits, return it unchanged
  what_happened: at most 30 words: the news
  why_it_matters: at most 30 words: why a housing reader should care, from the text
- my_take: at most 35 words, first person: the author's own view as written in the text (paragraphs in first person,
-   often starting "I", "My take", "I disagree", "I'm skeptical"); keep his wording where possible. If the text holds
-   no view of his, say what to watch next, still first person ("I'll be watching whether ...")
- verdict: at most 12 words, first person: where he comes down, WITHOUT the reasons or numbers (this is the teaser for
-   free readers, who do not see the take)
- highlights: an object with the same four keys (what_happened, why_it_matters, my_take, verdict); each value is the
+ my_take: at most 40 words, first person: the author's own view as written in the text (paragraphs in first person,
+   often starting "I", "My take", "I disagree", "I'm skeptical"); keep his wording where possible. The FIRST SENTENCE
+   must say where he comes down in at most 12 words, without the reasons (free readers see only that sentence on
+   premium themes); the reasons follow in one or two more sentences. If the text holds no view of his, say what to
+   watch next, still first person ("I'll be watching whether ...")
+ highlights: an object with the same three keys (what_happened, why_it_matters, my_take); each value is the
    single most important phrase of that line, 3 to 9 words, copied EXACTLY character for character from that line,
    never the whole line, not starting or ending with punctuation"""
 
