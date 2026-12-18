@@ -207,6 +207,17 @@ def ingest(date: str | None = None, replace: bool = False) -> dict | None:
             logger.info(f"chart {url} was {w} px wide; draft now links its {CHART_WIDTH} px copy")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"chart width step skipped: {e}")
+    # Owner, 18 Dec 2026: every edition uses the scannable layout; draft each theme's summary lines now, so the
+    # owner edits them in the editor (a failure leaves a theme without them; it then renders as before, and the
+    # editor's Redraft button can fill it in).
+    draft["layout"] = "scannable"
+    try:
+        import scan
+        failed = scan.draft_all(draft)
+        if failed:
+            logger.warning(f"scan summaries failed for {len(failed)} theme(s): {failed}")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"scan summaries skipped: {e}")
     row = drafts.create(date, rid, draft, replace=replace)
     logger.info(f"draft {date} created from briefing #{rid} ({len(draft['entries'])} entries)")
     _relay_rate_warnings(draft, date)

@@ -759,6 +759,23 @@ def api_card_delete(request: Request, date: str, pos: int):
     return {"ok": True, "removed": drafts.delete_card_override(date, pos)}
 
 
+@app.post("/api/scan/draft")
+def api_scan_draft(request: Request, body: dict = Body(...)):
+    """Draft one theme's scannable summary (owner, 18 Dec 2026): What happened / Why it matters / My take, the free
+    edition's verdict, the highlighted phrases and a short title, from the theme's CURRENT title and text as sent by the
+    editor. Nothing is saved here; the editor puts the result on the entry and saves it with the draft."""
+    _require(request)
+    import scan
+    title, summary = str(body.get("title") or ""), str(body.get("summary") or "")
+    if not summary.strip():
+        raise HTTPException(status_code=400, detail="the theme has no text to summarise")
+    try:
+        return scan.draft_theme(title, summary)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"scan draft failed: {e}")
+        raise HTTPException(status_code=502, detail="Drafting the summary failed; try again in a moment.")
+
+
 @app.post("/api/cards/{date}/render")
 def api_cards_render(request: Request, date: str):
     _require(request)

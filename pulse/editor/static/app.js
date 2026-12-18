@@ -791,10 +791,11 @@
         moveToHtml(i) + '</div>' +
         '<div class="meta">' + esc(e.origin === 'cluster' ? 'From social' : 'From news') + (pills ? ' · ' + esc(pills) : '') + '</div>' +
         '<div class="rich" contenteditable="true" data-kind="summary" data-idx="' + i + '">' + mdToHtml(e.summary) + '</div>' +
-        toolsHtml();
+        toolsHtml() + '<div class="scan" data-idx="' + i + '"></div>';
       host.appendChild(sec);
       const ed = $('.rich', sec);
       wireTools(sec, ed);
+      renderScan(i);
       const title = $('.title', sec); fitTitle(title);
       title.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); title.blur(); } });
       title.addEventListener('input', () => {
@@ -820,6 +821,59 @@
       });
     });
     renderDeleted(); counts();
+  }
+  // ── scannable summary (owner, 18 Dec 2026): What happened / Why it matters / My take / free-edition verdict, each
+  // with its highlighted phrase; drafted automatically, edited here, saved with the draft; Redraft redoes them from the
+  // theme's current text. The email shows them above the theme; the verdict replaces My take for premium themes in the
+  // free edition.
+  const SCAN_FIELDS = [['what_happened', 'What happened'], ['why_it_matters', 'Why it matters'], ['my_take', 'My take'],
+                       ['verdict', 'Verdict (free edition, premium themes)']];
+  function renderScan(i) {
+    const box = $('.scan[data-idx="' + i + '"]'); if (!box) return;
+    const e = state.json.entries[i], s = e.scan;
+    if (!s) {
+      box.innerHTML = '<div class="scanhead"><span class="sub">Summary</span><button class="btn" data-scan="redraft">Draft summary</button></div>' +
+                      '<p class="muted">No summary yet: this theme shows in the old style until it has one.</p>';
+    } else {
+      s.highlights = s.highlights || {};
+      box.innerHTML = '<div class="scanhead"><span class="sub">Summary</span><button class="btn" data-scan="redraft">Redraft from text</button></div>' +
+        SCAN_FIELDS.map(([k, lab]) =>
+          '<div class="field scanf"><label>' + esc(lab) + '</label>' +
+          '<textarea rows="1" data-k="' + k + '">' + esc(s[k] || '') + '</textarea>' +
+          '<div class="hlrow"><span class="hltag">Highlight</span><input data-h="' + k + '" value="' + esc(s.highlights[k] || '') + '" placeholder="exact words from the line above"></div></div>'
+        ).join('');
+    }
+    $$('textarea', box).forEach(t => {
+      fitTitle(t);
+      t.addEventListener('input', () => { fitTitle(t); e.scan[t.dataset.k] = t.value.replace(/[\r\n]+/g, ' '); e.scan.edited = true; checkHl(box, e); touch(); });
+    });
+    $$('input[data-h]', box).forEach(inp => inp.addEventListener('input', () => {
+      e.scan.highlights[inp.dataset.h] = inp.value; e.scan.edited = true; checkHl(box, e); touch();
+    }));
+    if (s) checkHl(box, e);
+    const rb = $('[data-scan="redraft"]', box);
+    rb.addEventListener('click', async () => {
+      const cur = state.json.entries[i];
+      if (cur.scan && cur.scan.edited && !confirmInline(rb)) return;
+      try {
+        const r = await busy(rb, 'Drafting…', () => api('POST', '/api/scan/draft', { title: cur.title || '', summary: cur.summary || '' }));
+        cur.scan = r; touch(); renderScan(i); say('Summary redrafted from the current text.', 'ok');
+      } catch (err) { say('Redraft failed: ' + err.message, 'err'); }
+    });
+  }
+  function confirmInline(btn) {
+    // Redraft replaces hand edits: the first tap arms the button, a second tap within 4 s redrafts.
+    if (btn.dataset.armed === '1') { btn.dataset.armed = ''; return true; }
+    btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = 'Tap again to replace your edits';
+    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = old; }, 4000);
+    return false;
+  }
+  function checkHl(box, e) {
+    $$('input[data-h]', box).forEach(inp => {
+      const k = inp.dataset.h, v = inp.value.trim(), line = (e.scan && e.scan[k]) || '';
+      inp.classList.toggle('bad', !!v && line.indexOf(v) < 0);
+      inp.title = v && line.indexOf(v) < 0 ? 'Not found in the line above, so nothing will be highlighted' : '';
+    });
   }
   function renderDeleted() {
     const host = $('#deleted'); host.innerHTML = '';
