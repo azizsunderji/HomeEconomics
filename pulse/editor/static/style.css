@@ -1,0 +1,4 @@
+.sline { font-size: 16px; line-height: 1.5; padding: 6px 0; border-bottom: 1px solid var(--line); outline: none; min-height: 1.5em; }
+.sline:focus { border-bottom-color: var(--blue); }
+.sline mark { background: #D6F1FF; color: inherit; border-radius: 0.2em; padding: 0.1em 0; }
+.scanbtns { display: flex; gap: 8px; }
