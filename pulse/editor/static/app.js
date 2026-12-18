@@ -790,8 +790,9 @@
         '<textarea class="title" rows="1" placeholder="Title">' + esc(e.title || '') + '</textarea>' +
         moveToHtml(i) + '</div>' +
         '<div class="meta">' + esc(e.origin === 'cluster' ? 'From social' : 'From news') + (pills ? ' · ' + esc(pills) : '') + '</div>' +
+        '<div class="scan" data-idx="' + i + '"></div>' +
         '<div class="rich" contenteditable="true" data-kind="summary" data-idx="' + i + '">' + mdToHtml(e.summary) + '</div>' +
-        toolsHtml() + '<div class="scan" data-idx="' + i + '"></div>';
+        toolsHtml();
       host.appendChild(sec);
       const ed = $('.rich', sec);
       wireTools(sec, ed);

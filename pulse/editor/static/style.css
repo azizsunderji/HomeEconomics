@@ -248,7 +248,7 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .recbar .rb-saved.ok { color: var(--green, #67A275); font-weight: 700; } .recbar .rb-saved.err { color: var(--red); font-weight: 700; }
 
 /* scannable summary panel (owner, 18 Dec 2026) */
-.scan { margin: 14px 0 0 0; padding: 12px 14px 4px 14px; border: 1px solid var(--line); border-radius: 6px; background: #FCFCFA; }
+.scan { margin: 10px 0 14px 0; padding: 12px 14px 4px 14px; border: 1px solid var(--line); border-radius: 6px; background: #FCFCFA; }
 .scanhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 8px 0; }
 .scanhead .sub { margin: 0; }
 .scanf textarea { font-size: 16px; }
