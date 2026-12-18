@@ -261,3 +261,7 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .xbtn { margin-left: 8px; font: inherit; font-size: 11px; letter-spacing: 0.5px; text-transform: none; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; cursor: pointer; }
 .xbtn:hover { color: var(--red, #F4743B); border-color: var(--red, #F4743B); }
 .xbtn.undo { color: var(--blue, #0BB4FF); border-color: var(--blue, #0BB4FF); }
+.sline { font-size: 16px; line-height: 1.5; padding: 6px 0; border-bottom: 1px solid var(--line); outline: none; min-height: 1.5em; }
+.sline:focus { border-bottom-color: var(--blue); }
+.sline mark { background: #FFF0A0; color: inherit; border-radius: 0.2em; padding: 0.1em 0; }
+.scanbtns { display: flex; gap: 8px; }

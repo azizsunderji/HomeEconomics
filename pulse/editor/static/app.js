@@ -823,13 +823,46 @@
     });
     renderDeleted(); counts();
   }
-  // ── scannable summary (owner, 18 Dec 2026): What happened / Why it matters / My take, each
-  // with its highlighted phrase; drafted automatically, edited here, saved with the draft; Redraft redoes them from the
-  // theme's current text. The email shows them above the theme; the verdict replaces My take for premium themes in the
-  // free edition.
+  // ── scannable summary (owner, 18 Dec 2026): What happened / Why it matters / My take, drafted automatically, edited
+  // here, saved with the draft; Redraft redoes them from the theme's current text. The highlight lives inside each line
+  // (stored as ==words==, shown as a yellow mark): select words and press Highlight (or Cmd/Ctrl+Shift+H) to mark or
+  // unmark them, so editing a line never means retyping its highlight. Free readers see only the first sentence of My
+  // take on premium themes; an empty take drops the line.
   const SCAN_FIELDS = [['what_happened', 'What happened'], ['why_it_matters', 'Why it matters'],
                        ['my_take', 'My take (free readers see only its first sentence on premium themes; leave empty for none)']];
-  const removedTakes = new Map();   // entry -> {take, hl}: what × Remove took away, for Undo remove
+  const removedTakes = new Map();   // entry -> the take that × Remove took away, for Undo remove
+  function scanToHtml(t) { return esc(t || '').replace(/==(.+?)==/g, '<mark>$1</mark>').replace(/==/g, ''); }
+  function scanFromEl(el) {
+    let out = '';
+    el.childNodes.forEach(n => {
+      if (n.nodeType === 3) out += n.textContent;
+      else if (n.nodeName === 'MARK') { const t = n.textContent; out += t.trim() ? '==' + t + '==' : t; }
+      else out += n.textContent || '';
+    });
+    return out.replace(/\s+/g, ' ').replace(/====/g, '').trim();
+  }
+  function foldOldHighlights(s) {
+    // summaries drafted before inline highlights kept the phrase separately: put it into its line once
+    const h = s.highlights || {};
+    SCAN_FIELDS.forEach(([k]) => {
+      const line = s[k] || '', p = h[k];
+      if (p && line.indexOf('==') < 0 && line.indexOf(p) >= 0) s[k] = line.replace(p, '==' + p + '==');
+    });
+    s.highlights = {};
+  }
+  function toggleMark(line) {
+    const sel = window.getSelection(); if (!sel.rangeCount) return false;
+    const r = sel.getRangeAt(0);
+    if (!line.contains(r.commonAncestorContainer)) return false;
+    const anc = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement;
+    const inMark = anc.closest('mark');
+    if (inMark && line.contains(inMark)) { unwrap(inMark); line.normalize(); return true; }
+    if (r.collapsed) return false;
+    const frag = r.extractContents();
+    frag.querySelectorAll('mark').forEach(m => unwrap(m));
+    const m = document.createElement('mark'); m.appendChild(frag); r.insertNode(m);
+    sel.removeAllRanges(); line.normalize(); return true;
+  }
   function renderScan(i) {
     const box = $('.scan[data-idx="' + i + '"]'); if (!box) return;
     const e = state.json.entries[i], s = e.scan;
@@ -837,36 +870,56 @@
       box.innerHTML = '<div class="scanhead"><span class="sub">Summary</span><button class="btn" data-scan="redraft">Draft summary</button></div>' +
                       '<p class="muted">No summary yet: this theme shows in the old style until it has one.</p>';
     } else {
-      s.highlights = s.highlights || {};
-      box.innerHTML = '<div class="scanhead"><span class="sub">Summary</span><button class="btn" data-scan="redraft">Redraft from text</button></div>' +
+      foldOldHighlights(s);
+      box.innerHTML = '<div class="scanhead"><span class="sub">Summary</span><span class="scanbtns">' +
+        '<button class="btn hlbtn" data-scan="mark" title="Select words in a line, then press this (or Cmd/Ctrl+Shift+H)">Highlight</button>' +
+        '<button class="btn" data-scan="redraft">Redraft from text</button></span></div>' +
         SCAN_FIELDS.map(([k, lab]) =>
           '<div class="field scanf"><label>' + esc(lab) +
           (k === 'my_take' ? (removedTakes.has(e) && !s.my_take
               ? ' <button class="xbtn undo" data-undo="my_take" title="Put the take back">Undo remove</button>'
               : ' <button class="xbtn" data-clear="my_take" title="No take for this theme">&times; Remove</button>') : '') + '</label>' +
-          '<textarea rows="1" data-k="' + k + '">' + esc(s[k] || '') + '</textarea>' +
-          '<div class="hlrow"><span class="hltag">Highlight</span><input data-h="' + k + '" value="' + esc(s.highlights[k] || '') + '" placeholder="exact words from the line above"></div></div>'
+          '<div class="sline" contenteditable="true" data-k="' + k + '">' + scanToHtml(s[k]) + '</div></div>'
         ).join('');
     }
-    $$('textarea', box).forEach(t => {
-      fitTitle(t);
-      t.addEventListener('input', () => { fitTitle(t); e.scan[t.dataset.k] = t.value.replace(/[\r\n]+/g, ' '); e.scan.edited = true; checkHl(box, e); touch(); });
+    const lines = $$('.sline', box);
+    const commit = line => { e.scan[line.dataset.k] = scanFromEl(line); e.scan.edited = true; touch(); };
+    lines.forEach(line => {
+      line.addEventListener('input', () => commit(line));
+      line.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') { ev.preventDefault(); line.blur(); }
+        if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && (ev.key === 'h' || ev.key === 'H')) {
+          ev.preventDefault(); if (toggleMark(line)) commit(line);
+        }
+      });
+      line.addEventListener('paste', ev => {
+        ev.preventDefault();
+        const t = (ev.clipboardData || window.clipboardData).getData('text/plain').replace(/\s+/g, ' ');
+        document.execCommand('insertText', false, t);
+      });
     });
-    $$('input[data-h]', box).forEach(inp => inp.addEventListener('input', () => {
-      e.scan.highlights[inp.dataset.h] = inp.value; e.scan.edited = true; checkHl(box, e); touch();
-    }));
-    if (s) checkHl(box, e);
+    const mb = $('[data-scan="mark"]', box);
+    if (mb) {
+      mb.addEventListener('mousedown', ev => ev.preventDefault());    // keep the selection in the line
+      mb.addEventListener('click', ev => {
+        ev.preventDefault();
+        const sel = window.getSelection();
+        const line = lines.find(l => sel.rangeCount && l.contains(sel.getRangeAt(0).commonAncestorContainer));
+        if (!line) { say('Select some words in a summary line first, then press Highlight.', 'err'); return; }
+        if (toggleMark(line)) commit(line);
+      });
+    }
     const xb = $('[data-clear="my_take"]', box);
     if (xb) xb.addEventListener('click', ev => {
       ev.preventDefault();
-      removedTakes.set(e, { take: e.scan.my_take, hl: e.scan.highlights.my_take });
-      e.scan.my_take = ''; e.scan.highlights.my_take = ''; e.scan.edited = true; touch(); renderScan(i);
+      removedTakes.set(e, e.scan.my_take);
+      e.scan.my_take = ''; e.scan.edited = true; touch(); renderScan(i);
       say('Take removed. Click Undo remove to put it back.', 'ok');
     });
     const ub = $('[data-undo="my_take"]', box);
     if (ub) ub.addEventListener('click', ev => {
-      ev.preventDefault(); const was = removedTakes.get(e); if (!was) return;
-      e.scan.my_take = was.take; e.scan.highlights.my_take = was.hl || ''; removedTakes.delete(e);
+      ev.preventDefault(); if (!removedTakes.has(e)) return;
+      e.scan.my_take = removedTakes.get(e); removedTakes.delete(e);
       e.scan.edited = true; touch(); renderScan(i); say('Take restored.', 'ok');
     });
     const rb = $('[data-scan="redraft"]', box);
@@ -885,13 +938,6 @@
     btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = 'Tap again to replace your edits';
     setTimeout(() => { btn.dataset.armed = ''; btn.textContent = old; }, 4000);
     return false;
-  }
-  function checkHl(box, e) {
-    $$('input[data-h]', box).forEach(inp => {
-      const k = inp.dataset.h, v = inp.value.trim(), line = (e.scan && e.scan[k]) || '';
-      inp.classList.toggle('bad', !!v && line.indexOf(v) < 0);
-      inp.title = v && line.indexOf(v) < 0 ? 'Not found in the line above, so nothing will be highlighted' : '';
-    });
   }
   function renderDeleted() {
     const host = $('#deleted'); host.innerHTML = '';

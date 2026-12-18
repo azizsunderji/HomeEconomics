@@ -1618,14 +1618,33 @@ def _scan_rule(top: int) -> str:
             f'margin:{top}px 0 {SCAN_GAP}px 0;">&nbsp;</div>')
 
 
-def _scan_mark(text: str, phrase: str | None) -> str:
-    """Escaped text with its highlight phrase (if present exactly once in the text) wrapped in soft yellow."""
-    t = _esc(text)
+_SCAN_MARK_RE = re.compile(r"==(.+?)==")
+
+
+def _scan_unmark(text) -> str:
+    """A summary line without its ==highlight== markers (plain text for share emails and first-sentence splitting)."""
+    return _SCAN_MARK_RE.sub(r"\1", str(text or "")).replace("==", "")
+
+
+def _scan_mark(text: str, phrase: str | None = None) -> str:
+    """Escaped line with its highlight in soft yellow. The highlight lives in the text as ==words== (owner, 18 Dec 2026:
+    edits around it keep it); a line without markers falls back to the older separate phrase, if found in the text."""
+    span = (f'<span style="background-color:{SCAN_HL}; border-radius:0.25em; padding:0.125em 0; color:inherit; '
+            f'box-decoration-break:clone; -webkit-box-decoration-break:clone;">')
+    raw = str(text or "")
+    if "==" in raw:
+        out, pos = [], 0
+        for m in _SCAN_MARK_RE.finditer(raw):
+            out.append(_esc(raw[pos:m.start()].replace("==", "")))
+            out.append(span + _esc(m.group(1)) + "</span>")
+            pos = m.end()
+        out.append(_esc(raw[pos:].replace("==", "")))
+        return "".join(out)
+    t = _esc(raw)
     p = _esc(phrase or "")
     if not p or p not in t:
         return t
-    return t.replace(p, (f'<span style="background-color:{SCAN_HL}; border-radius:0.25em; padding:0.125em 0; '
-                         f'color:inherit; box-decoration-break:clone; -webkit-box-decoration-break:clone;">{p}</span>'), 1)
+    return t.replace(p, span + p + "</span>", 1)
 
 
 def _scan_row(key: str, inner: str, last: bool = False) -> str:
@@ -1644,7 +1663,8 @@ def _scan_first_sentence(text: str) -> str:
     """The first sentence of My take: the free edition's tease for a premium theme (owner, 18 Dec 2026: one take, not
     a separate verdict). Splits only where a sentence end is followed by a capital, so "Jan. 4" or "U.S. homes" hold."""
     t = " ".join(str(text or "").split())
-    return _SENT_END.split(t, maxsplit=1)[0] if t else ""
+    first = _SENT_END.split(t, maxsplit=1)[0] if t else ""
+    return first if first.count("==") % 2 == 0 else first.replace("==", "")
 
 
 def _scan_title(e: dict) -> str:
@@ -1684,14 +1704,14 @@ def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
     title = _scan_title(e)
     url = theme_url(date, num, e.get("title") or title)
     top = f"From Housing at Noon, a daily brief on the US housing market by Aziz Sunderji. Get it free by email: {SCAN_SIGNUP}"
-    body = [top, "", title.upper(), "", f"What happened: {s.get('what_happened', '')}", "",
-            f"Why it matters: {s.get('why_it_matters', '')}", ""]
+    body = [top, "", title.upper(), "", f"What happened: {_scan_unmark(s.get('what_happened'))}", "",
+            f"Why it matters: {_scan_unmark(s.get('why_it_matters'))}", ""]
     if locked:
-        tk = _scan_first_sentence(s.get('my_take'))
+        tk = _scan_unmark(_scan_first_sentence(s.get('my_take')))
         body += [f"My take: {tk} (The rest is in the premium edition: {UPGRADE_URL})" if tk
                  else f"The full theme is in the premium edition: {UPGRADE_URL}"]
     else:
-        body += ([f"My take: {s.get('my_take')}", ""] if (s.get('my_take') or '').strip() else []) + ["THE DETAIL", "", _scan_plain(e.get("summary")), "",
+        body += ([f"My take: {_scan_unmark(s.get('my_take'))}", ""] if (s.get('my_take') or '').strip() else []) + ["THE DETAIL", "", _scan_plain(e.get("summary")), "",
                  f"Charts and links: {url}"]
     body += ["", "—", f"Housing at Noon arrives at noon Eastern every weekday. Sign up free: {SCAN_SIGNUP}"]
     mail = f"mailto:?subject={quote('Housing at Noon: ' + title)}&body={quote(chr(10).join(body))}"
@@ -1719,6 +1739,8 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
             + f'<div class="hl" style="font-family:{FONT}; font-size:25px; line-height:1.25; font-weight:700; '
               f'color:{INK}; margin:0 0 {SCAN_TITLE_GAP}px 0;">{_esc(_scan_title(e))}</div>')
     take = (s.get("my_take") or "").strip()            # owner, 18 Dec 2026: an empty take drops the row
+    if not _scan_unmark(take).strip():
+        take = ""
     rows = (_scan_row("what_happened", _scan_mark(s.get("what_happened", ""), hl.get("what_happened")))
             + _scan_row("why_it_matters", _scan_mark(s.get("why_it_matters", ""), hl.get("why_it_matters")), last=not take))
     if locked:

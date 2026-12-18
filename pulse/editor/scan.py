@@ -5,7 +5,7 @@ theme's own text, stored on the entry as entry["scan"]:
   what_happened   one or two sentences
   why_it_matters  one or two sentences
   my_take         the owner's view as stated in the theme (first person); if none is stated, what to watch
-  highlights      {field: exact phrase in that field} for the soft-yellow highlight, one per line
+  highlights      {} (the soft-yellow highlight is marked inside each line as ==words==)
 The owner edits them before the send. draft_theme() drafts one theme; draft_all() drafts every theme in parallel."""
 from __future__ import annotations
 
@@ -72,6 +72,9 @@ def draft_theme(title: str, summary: str, client=None) -> dict:
             hl = j.get("highlights") or {}
             j["highlights"] = {k: hl[k] for k in FIELDS
                                if isinstance(hl.get(k), str) and hl[k] and hl[k] in j[k] and hl[k] != j[k]}
+            for k, p in j["highlights"].items():      # owner, 18 Dec 2026: the highlight lives in the text as ==words==
+                j[k] = j[k].replace(p, f"=={p}==", 1)
+            j["highlights"] = {}
             j["generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             j["edited"] = False
             return {k: j[k] for k in ("short_title",) + FIELDS + ("highlights", "generated_at", "edited")}
