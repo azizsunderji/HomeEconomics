@@ -1720,7 +1720,7 @@ def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
     body += ["", "—", f"Housing at Noon arrives at noon Eastern every weekday. Sign up free: {SCAN_SIGNUP}"]
     mail = f"mailto:?subject={quote('Housing at Noon: ' + title)}&body={quote(chr(10).join(body))}"
     li = f"https://www.linkedin.com/sharing/share-offsite/?url={quote(url + '?src=linkedin', safe='')}"
-    xx = f"https://x.com/intent/post?text={quote(title + ': ' + (s.get('what_happened') or ''))}&url={quote(url + '?src=x', safe='')}"
+    xx = f"https://x.com/intent/post?text={quote(title + ': ' + _scan_unmark(s.get('what_happened')))}&url={quote(url + '?src=x', safe='')}"
 
     def circ(href, glyph, label, size):
         return (f'<td style="padding:0 6px;"><a href="{_esc(href)}" data-free="1" target="_blank" title="{label}" '
