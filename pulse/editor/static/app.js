@@ -828,7 +828,7 @@
   // theme's current text. The email shows them above the theme; the verdict replaces My take for premium themes in the
   // free edition.
   const SCAN_FIELDS = [['what_happened', 'What happened'], ['why_it_matters', 'Why it matters'],
-                       ['my_take', 'My take (free readers see only its first sentence on premium themes)']];
+                       ['my_take', 'My take (free readers see only its first sentence on premium themes; leave empty for none)']];
   function renderScan(i) {
     const box = $('.scan[data-idx="' + i + '"]'); if (!box) return;
     const e = state.json.entries[i], s = e.scan;
@@ -839,7 +839,8 @@
       s.highlights = s.highlights || {};
       box.innerHTML = '<div class="scanhead"><span class="sub">Summary</span><button class="btn" data-scan="redraft">Redraft from text</button></div>' +
         SCAN_FIELDS.map(([k, lab]) =>
-          '<div class="field scanf"><label>' + esc(lab) + '</label>' +
+          '<div class="field scanf"><label>' + esc(lab) +
+          (k === 'my_take' ? ' <button class="xbtn" data-clear="my_take" title="No take for this theme">&times; Remove</button>' : '') + '</label>' +
           '<textarea rows="1" data-k="' + k + '">' + esc(s[k] || '') + '</textarea>' +
           '<div class="hlrow"><span class="hltag">Highlight</span><input data-h="' + k + '" value="' + esc(s.highlights[k] || '') + '" placeholder="exact words from the line above"></div></div>'
         ).join('');
@@ -852,6 +853,11 @@
       e.scan.highlights[inp.dataset.h] = inp.value; e.scan.edited = true; checkHl(box, e); touch();
     }));
     if (s) checkHl(box, e);
+    const xb = $('[data-clear="my_take"]', box);
+    if (xb) xb.addEventListener('click', ev => {
+      ev.preventDefault(); e.scan.my_take = ''; e.scan.highlights.my_take = ''; e.scan.edited = true; touch(); renderScan(i);
+      say('Take removed: this theme shows no My take line.', 'ok');
+    });
     const rb = $('[data-scan="redraft"]', box);
     rb.addEventListener('click', async () => {
       const cur = state.json.entries[i];

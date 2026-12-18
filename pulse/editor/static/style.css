@@ -257,3 +257,6 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .hlrow input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 3px 6px; border: 0; border-radius: 3px; background: #FFF0A0; color: var(--ink); outline: none; }
 .hlrow input:focus { box-shadow: 0 0 0 2px var(--blue); }
 .hlrow input.bad { background: #FBCAB5; }
+
+.xbtn { margin-left: 8px; font: inherit; font-size: 11px; letter-spacing: 0.5px; text-transform: none; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; cursor: pointer; }
+.xbtn:hover { color: var(--red, #F4743B); border-color: var(--red, #F4743B); }

@@ -1687,9 +1687,11 @@ def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
     body = [top, "", title.upper(), "", f"What happened: {s.get('what_happened', '')}", "",
             f"Why it matters: {s.get('why_it_matters', '')}", ""]
     if locked:
-        body += [f"My take: {_scan_first_sentence(s.get('my_take') or s.get('verdict'))} (The rest is in the premium edition: {UPGRADE_URL})"]
+        tk = _scan_first_sentence(s.get('my_take'))
+        body += [f"My take: {tk} (The rest is in the premium edition: {UPGRADE_URL})" if tk
+                 else f"The full theme is in the premium edition: {UPGRADE_URL}"]
     else:
-        body += [f"My take: {s.get('my_take', '')}", "", "THE DETAIL", "", _scan_plain(e.get("summary")), "",
+        body += ([f"My take: {s.get('my_take')}", ""] if (s.get('my_take') or '').strip() else []) + ["THE DETAIL", "", _scan_plain(e.get("summary")), "",
                  f"Charts and links: {url}"]
     body += ["", "—", f"Housing at Noon arrives at noon Eastern every weekday. Sign up free: {SCAN_SIGNUP}"]
     mail = f"mailto:?subject={quote('Housing at Noon: ' + title)}&body={quote(chr(10).join(body))}"
@@ -1716,17 +1718,24 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
     head = (f'<a name="t{num}" id="t{num}"></a>' + _scan_rule(SCAN_GAP) + box
             + f'<div class="hl" style="font-family:{FONT}; font-size:25px; line-height:1.25; font-weight:700; '
               f'color:{INK}; margin:0 0 {SCAN_TITLE_GAP}px 0;">{_esc(_scan_title(e))}</div>')
+    take = (s.get("my_take") or "").strip()            # owner, 18 Dec 2026: an empty take drops the row
     rows = (_scan_row("what_happened", _scan_mark(s.get("what_happened", ""), hl.get("what_happened")))
-            + _scan_row("why_it_matters", _scan_mark(s.get("why_it_matters", ""), hl.get("why_it_matters"))))
+            + _scan_row("why_it_matters", _scan_mark(s.get("why_it_matters", ""), hl.get("why_it_matters")), last=not take))
     if locked:
-        up = (f'<span style="white-space:nowrap;"><a href="{UPGRADE_URL}" target="_blank" style="color:{BLUE}; '
-              f'font-weight:600; text-decoration:none;">Upgrade to read why &rarr;</a></span>')
-        tease = _scan_first_sentence(s.get("my_take") or s.get("verdict"))
-        rows += _scan_row("my_take", _scan_mark(tease, hl.get("my_take")) + "&nbsp; " + up, last=True)
+        def up(label):
+            return (f'<span style="white-space:nowrap;"><a href="{UPGRADE_URL}" target="_blank" style="color:{BLUE}; '
+                    f'font-weight:600; text-decoration:none;">{label} &rarr;</a></span>')
+        if take:
+            rows += _scan_row("my_take", _scan_mark(_scan_first_sentence(take), hl.get("my_take")) + "&nbsp; "
+                              + up("Upgrade to read why"), last=True)
+        else:
+            rows += (f'<div style="margin:{SCAN_ROW_GAP}px 0 0 {SCAN_COL}px; font-family:{FONT}; font-size:17px; '
+                     f'line-height:1.5;">{up("Upgrade to read the full theme")}</div>')
         inner = head + rows
     else:
         summary = _fix_sentence_starts((e.get("summary") or "").strip())
-        rows += _scan_row("my_take", _scan_mark(s.get("my_take", ""), hl.get("my_take")), last=True)
+        if take:
+            rows += _scan_row("my_take", _scan_mark(take, hl.get("my_take")), last=True)
         detail = (f'<div style="font-family:{FONT}; color:{INK}; {_SCAN_CAPS} line-height:1.3; '
                   f'margin:{SCAN_DETAIL[0]}px 0 {SCAN_DETAIL[1]}px 0;">The detail</div>')
         inner = head + rows + detail + _entry_body(summary, body_text)
