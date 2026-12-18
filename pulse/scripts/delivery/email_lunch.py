@@ -1590,6 +1590,139 @@ def _split_entries(entries: list[dict], tier: str) -> tuple[list[dict], list[dic
     return entries[:FREE_ENTRY_COUNT], entries[FREE_ENTRY_COUNT:]
 
 
+# ── Scannable layout (owner, 18 Dec 2026) ───────────────────────────────
+# Locked after ten prototype rounds (OVH/2026_12_18_NoonScannable; memory noon-scannable-design-locked). Per theme: a
+# grey rule with 56 px of visible space above and below; a small shaded square holding the number; a one-line headline
+# (20 px on phones); What happened / Why it matters / My take in a left column of small capitals with the text beside
+# it and one soft-yellow highlighted phrase per line; then "The detail" and the full theme; share icons under it. No
+# source chips, no Premium label. In the free edition a premium theme shows the first two lines and its verdict, then
+# "Upgrade to read why". An index of the themes follows the standfirst. Spacing: one 28 px unit measured between
+# visible letters (headline to summary, label column to text, summary to The detail, The detail to its text); the CSS
+# values below were set by measurement in headless Chromium (scripts 28 and 31 of that project).
+SCAN_RULE = "#E6E6E6"
+SCAN_GAP = 56                       # visible space above and below each rule
+SCAN_TITLE_GAP = 23                 # headline -> first summary line (28 px between letters)
+SCAN_ROW_GAP = 16
+SCAN_COL = 99                       # label column: widest label word ("HAPPENED") + 28
+SCAN_LABEL_PAD = 7                  # puts each label's first baseline on its text's first baseline
+SCAN_DETAIL = (23, 22)              # margins above and below "The detail" (28 px between letters each side)
+SCAN_HL = "#FFF0A0"
+SCAN_SIGNUP = "https://homeeconomics.us/noon?src=share"
+_SCAN_CAPS = "font-size:11.5px; letter-spacing:0.08em; text-transform:uppercase;"
+_SCAN_LABELS = {"what_happened": "What<br>happened", "why_it_matters": "Why it<br>matters", "my_take": "My take",
+                "verdict": "My take"}
+
+
+def _scan_rule(top: int) -> str:
+    return (f'<div style="border-top:1px solid {SCAN_RULE}; height:0; line-height:0; font-size:0; '
+            f'margin:{top}px 0 {SCAN_GAP}px 0;">&nbsp;</div>')
+
+
+def _scan_mark(text: str, phrase: str | None) -> str:
+    """Escaped text with its highlight phrase (if present exactly once in the text) wrapped in soft yellow."""
+    t = _esc(text)
+    p = _esc(phrase or "")
+    if not p or p not in t:
+        return t
+    return t.replace(p, (f'<span style="background-color:{SCAN_HL}; border-radius:0.25em; padding:0.125em 0; '
+                         f'color:inherit; box-decoration-break:clone; -webkit-box-decoration-break:clone;">{p}</span>'), 1)
+
+
+def _scan_row(key: str, inner: str, last: bool = False) -> str:
+    return (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 {0 if last else SCAN_ROW_GAP}px 0;"><tr>'
+            f'<td width="{SCAN_COL}" align="left" valign="top" style="width:{SCAN_COL}px; min-width:{SCAN_COL}px; '
+            f'text-align:left; padding:{SCAN_LABEL_PAD}px 0 0 0; vertical-align:top; font-family:{FONT}; color:{INK}; '
+            f'line-height:1.45; {_SCAN_CAPS}">{_SCAN_LABELS[key]}</td>'
+            f'<td valign="top" style="vertical-align:top; font-family:{FONT}; font-size:17px; line-height:1.5; '
+            f'color:{INK};">{inner}</td></tr></table>')
+
+
+def _scan_title(e: dict) -> str:
+    """The theme's own title when it is already short (the owner edits titles in the editor), else the drafted one."""
+    t = _cap_title(e.get("title") or "")
+    return t if len(t) <= 42 else ((e.get("scan") or {}).get("short_title") or t)
+
+
+def _scan_index(listed: list) -> str:
+    rows = "".join(
+        f'<tr><td style="font-family:{FONT}; font-size:17px; line-height:1.45; font-weight:400; color:{INK}; '
+        f'padding:0 12px 8px 0; vertical-align:top; white-space:nowrap;">{e.get("rank") if isinstance(e.get("rank"), int) else i}</td>'
+        f'<td style="font-family:{FONT}; font-size:17px; line-height:1.45; padding:0 0 8px 0;">'
+        f'<a href="#t{e.get("rank") if isinstance(e.get("rank"), int) else i}" style="color:{INK}; text-decoration:none;">'
+        f'{_esc(_scan_title(e))}</a></td></tr>' for i, e in enumerate(listed, start=1))
+    return (f'<div style="border-top:1px solid {SCAN_RULE}; height:0; line-height:0; font-size:0; '
+            f'margin:{SCAN_GAP}px 0 {SCAN_GAP}px 0;">&nbsp;</div>'
+            f'<div style="font-family:{FONT}; font-size:17px; font-weight:700; color:{INK}; margin:0 0 10px 0;">'
+            f'Today&rsquo;s themes</div><table cellpadding="0" cellspacing="0">{rows}</table>\n')
+
+
+def _scan_plain(md: str) -> str:
+    t = _strip_context(_strip_images(_QUOTE_RE.sub("", str(md or ""))))
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"[*_`>]+", "", t)
+    t = re.sub(r"<[^>]+>", "", t)
+    return "\n\n".join(" ".join(p.split()) for p in re.split(r"\n\s*\n", t) if p.strip())
+
+
+def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
+    """Share icons under a theme (owner, 18 Dec 2026). Email carries the whole theme as this reader sees it, with a
+    sign-up line at the top and bottom (paid readers share premium themes in full: owner's decision); LinkedIn and X
+    post the theme's web page. data-free keeps the links live in the free edition."""
+    from urllib.parse import quote
+    s = e.get("scan") or {}
+    date = str(briefing.get("date") or "")[:10]
+    title = _scan_title(e)
+    url = theme_url(date, num, e.get("title") or title)
+    top = f"From Housing at Noon, a daily brief on the US housing market by Aziz Sunderji. Get it free by email: {SCAN_SIGNUP}"
+    body = [top, "", title.upper(), "", f"What happened: {s.get('what_happened', '')}", "",
+            f"Why it matters: {s.get('why_it_matters', '')}", ""]
+    if locked:
+        body += [f"My take: {s.get('verdict', '')} (The reasons are in the premium edition: {UPGRADE_URL})"]
+    else:
+        body += [f"My take: {s.get('my_take', '')}", "", "THE DETAIL", "", _scan_plain(e.get("summary")), "",
+                 f"Charts and links: {url}"]
+    body += ["", "—", f"Housing at Noon arrives at noon Eastern every weekday. Sign up free: {SCAN_SIGNUP}"]
+    mail = f"mailto:?subject={quote('Housing at Noon: ' + title)}&body={quote(chr(10).join(body))}"
+    li = f"https://www.linkedin.com/sharing/share-offsite/?url={quote(url + '?src=linkedin', safe='')}"
+    xx = f"https://x.com/intent/post?text={quote(title + ': ' + (s.get('what_happened') or ''))}&url={quote(url + '?src=x', safe='')}"
+
+    def circ(href, glyph, label, size):
+        return (f'<td style="padding:0 6px;"><a href="{_esc(href)}" data-free="1" target="_blank" title="{label}" '
+                f'aria-label="{label}" style="display:block; width:30px; height:30px; line-height:30px; '
+                f'border:1px solid #D6D6D6; border-radius:50%; text-align:center; text-decoration:none; color:{INK}; '
+                f'font-family:{FONT}; font-size:{size}px; font-weight:600;">{glyph}</a></td>')
+    return (f'<table cellpadding="0" cellspacing="0" align="center" style="margin:28px auto 0 auto;"><tr>'
+            + circ(mail, "&#9993;", "Email this theme", 15) + circ(li, "in", "Share on LinkedIn", 13)
+            + circ(xx, "&#120143;", "Share on X", 14) + '</tr></table>')
+
+
+def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier: str) -> str:
+    s = e.get("scan") or {}
+    hl = s.get("highlights") or {}
+    box = (f'<table cellpadding="0" cellspacing="0" style="margin:0 0 12px 0;"><tr>'
+           f'<td align="center" valign="middle" width="24" height="24" style="background:#EFEFEF; border-radius:3px; '
+           f'width:24px; height:24px; padding:0; text-align:center; font-family:{FONT}; font-size:13px; line-height:1; '
+           f'font-weight:700; color:{INK};">{num}</td></tr></table>')
+    head = (f'<a name="t{num}" id="t{num}"></a>' + _scan_rule(SCAN_GAP) + box
+            + f'<div class="hl" style="font-family:{FONT}; font-size:25px; line-height:1.25; font-weight:700; '
+              f'color:{INK}; margin:0 0 {SCAN_TITLE_GAP}px 0;">{_esc(_scan_title(e))}</div>')
+    rows = (_scan_row("what_happened", _scan_mark(s.get("what_happened", ""), hl.get("what_happened")))
+            + _scan_row("why_it_matters", _scan_mark(s.get("why_it_matters", ""), hl.get("why_it_matters"))))
+    if locked:
+        up = (f'<span style="white-space:nowrap;"><a href="{UPGRADE_URL}" target="_blank" style="color:{BLUE}; '
+              f'font-weight:600; text-decoration:none;">Upgrade to read why &rarr;</a></span>')
+        rows += _scan_row("verdict", _scan_mark(s.get("verdict", ""), hl.get("verdict")) + "&nbsp; " + up, last=True)
+        inner = head + rows
+    else:
+        summary = _fix_sentence_starts((e.get("summary") or "").strip())
+        rows += _scan_row("my_take", _scan_mark(s.get("my_take", ""), hl.get("my_take")), last=True)
+        detail = (f'<div style="font-family:{FONT}; color:{INK}; {_SCAN_CAPS} line-height:1.3; '
+                  f'margin:{SCAN_DETAIL[0]}px 0 {SCAN_DETAIL[1]}px 0;">The detail</div>')
+        inner = head + rows + detail + _entry_body(summary, body_text)
+    inner += _scan_share(briefing, e, num, locked)
+    return f'<table width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:0;">{inner}</td></tr></table>\n'
+
+
 # ── Main renderer ───────────────────────────────────────────────────────
 
 def render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, int]:
@@ -1613,6 +1746,8 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
     tier = str(tier).lower()
     tier = tier if tier in ("free", "social") else "premium"
     walled = tier in ("free", "social")  # free-style edition (entries withheld, boxes shown)
+    # owner, 18 Dec 2026: the scannable layout (see _scan_entry), per edition: draft["layout"] == "scannable"
+    scannable = briefing.get("layout") == "scannable" and any(e.get("scan") for e in (briefing.get("entries") or []))
 
     entries = [e for e in (briefing.get("entries") or []) if isinstance(e, dict)]
     entries.sort(key=lambda e: (e.get("rank") is None, e.get("rank", 10**6)))
@@ -1662,6 +1797,7 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
   .fp-row {{ display: block !important; }}
   .fp-cell {{ display: block !important; width: 100% !important; padding: 0 0 18px 0 !important; }}
   .fp-cell img {{ max-width: 100% !important; }}
+  .hl {{ font-size: 20px !important; }}
 }}
 </style>
 </head>
@@ -1731,6 +1867,8 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
         # Standfirst: reads as summary through size and measure alone —
         # no heading, no bold, no colour, no italics (owner's rule).
         parts.append(_standfirst_html(intro, body_text))
+    if scannable:
+        parts.append(_scan_index(entries if (walled and LOCKED_INLINE) else shown))
     if banner_html and not briefing.get("_web_no_banner"):  # the web pages carry their own sign-up box
         parts.append(_spacer(32))
         parts.append(banner_html)
@@ -1746,11 +1884,15 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
     premium_ids = {id(w) for w in _split_entries(entries, "free")[1]}
     premium_tag = PREMIUM_LABEL.format(font=FONT, muted=MUTED)
     if listed:
-        parts.append(_spacer(SECTION_GAP))
+        if not scannable:
+            parts.append(_spacer(SECTION_GAP))
         for i, e in enumerate(listed, start=1):
             num = e.get("rank") if isinstance(e.get("rank"), int) else i
             title = _cap_title(e.get("title") or "")
             tag = premium_tag if id(e) in premium_ids else ""
+            if scannable and e.get("scan"):
+                parts.append(_scan_entry(briefing, e, num, id(e) in locked_ids, body_text, tier))
+                continue
             if id(e) in locked_ids:
                 pad_bottom = 0 if i == len(listed) else 40
                 parts.append(
