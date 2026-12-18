@@ -1568,6 +1568,33 @@ def _phs_index():
     return s, first, nar
 
 
+REGION_GEO = Path(__file__).with_name("geo") / "census_regions_lower48.json"   # OVH/2026_12_18_NoonBriefRecovery/scripts/12
+
+
+def region_map(o: list, values: dict, x0, x1, top, height, heading, vfmt) -> None:
+    """The four Census regions (lower 48) as a plain choropleth (owner, 18 Dec 2026): each region one shade of the
+    brand blue, darker for a higher value, white outlines between regions, and one bold value on each region (white on
+    the two darker shades). Fitted and centred in the panel; the heading sits where a panel label does."""
+    geo = json.loads(REGION_GEO.read_text())
+    if heading:
+        o.append(_T(x0, top - LABEL_GAP, heading, 20, 400, GREY))
+    w, h = x1 - x0, height
+    s = min(0.82 * w / geo["w"], h / geo["h"])            # room on the right for the Northeast's number
+    ox, oy = x0, top + (h - geo["h"] * s) / 2
+    order = sorted(values, key=lambda r: values[r])
+    shades = [0.22, 0.45, 0.72, 1.0]                      # blue over the background, low to high
+    o.append(f'<g transform="translate({ox:.1f},{oy:.1f}) scale({s:.5f})">')
+    for i, r in enumerate(order):
+        o.append(f'<path d="{geo["regions"][r]["d"]}" fill="{BLUE}" fill-opacity="{shades[i]}" stroke="{BG}" '
+                 f'stroke-width="{2.5 / s:.2f}" stroke-linejoin="round"/>')
+    o.append("</g>")
+    for i, r in enumerate(order):
+        lx, ly = geo["regions"][r]["label"]
+        outside = geo["regions"][r].get("outside")         # too small to hold its number: label sits beside it
+        fill = "#FFFFFF" if shades[i] >= 0.7 and not outside else INK
+        o.append(_T(ox + lx * s, oy + ly * s + 9, vfmt(values[r]), 26, 700, fill, anchor="middle"))
+
+
 def b_pending_home_sales():
     """Owner-approved design (21 Oct 2026, scripts/90_phsi_chart_grid.py, pending_home_sales_v10.png): left, the
     index since 2010 (stroke 3.4) with a dot on the latest month and nothing else on the line; right, a panel of the
@@ -1637,8 +1664,9 @@ def b_pending_home_sales():
              f'fill-opacity="{SHADE_OPACITY}" stroke="none"/>')
     o.append(f'<path d="M{d}" fill="none" stroke="{BLUE}" stroke-width="3.4" stroke-linejoin="round"/>')
     o.append(f'<circle cx="{X(o1):.1f}" cy="{Y(v):.1f}" r="5" fill="{BLUE}"/>')
-    # region bars: run from the panel top down to the baseline of the left panel's year labels
-    hbar_panel(o, regions, RX0, RX1, TOP, rlabel, "", _signed, height=BOT + XLAB - TOP)
+    # owner, 18 Dec 2026: the right panel is "a really simple" choropleth of the four Census regions, "different shades
+    # of blue and the number on each", readable at small size (was: region bars)
+    region_map(o, dict(regions), RX0, RX1, TOP, BOT + XLAB - TOP, rlabel, _signed)
     o.append(_T(GL, Hc - 30, src, 20, 400, GREY))
     o.append(_logo_tag(Hc - 30))
     o.append("</svg>")
