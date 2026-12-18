@@ -363,10 +363,22 @@ jobs:
       - name: Push DB back to Dropbox
         # Run even on failure, but only if the guard let us proceed past the check.
         if: always() && steps.guard.outputs.should_run == 'true'
+        # 18 Dec 2026: Dropbox answered too_many_write_operations on all three rclone attempts
+        # (within about 2 minutes), the brief never reached Dropbox and the Noon draft was held
+        # up by an hour while the whole synthesis re-ran. Dropbox clears this rate limit in
+        # minutes, so retry for up to about 25 minutes with growing waits before failing.
         run: |
-          rclone copy pulse/data/ "dropbox:Home Economics/Data/Pulse/" \
-            --include "pulse.db" --include "*.json" --include "pipeline_health_latest.html" \
-            --verbose --stats-one-line
+          for i in 1 2 3 4 5 6; do
+            if rclone copy pulse/data/ "dropbox:Home Economics/Data/Pulse/" \
+                 --include "pulse.db" --include "*.json" --include "pipeline_health_latest.html" \
+                 --tpslimit 4 --retries 3 --retries-sleep 20s --low-level-retries 20 \
+                 --verbose --stats-one-line; then
+              echo "Pushed to Dropbox on round $i"; exit 0
+            fi
+            echo "Dropbox push round $i failed; waiting $((i*60))s before retrying"
+            sleep $((i*60))
+          done
+          echo "Dropbox push failed after 6 rounds"; exit 1
 
       - name: "Shadow test: the brief written by Claude Opus 5.5 (30 Sep - 2 Oct 2026; email to Aziz only)"
         # Owner, 29 Sep 2026: three-edition Opus 5.5 shadow test, no subscriber impact.
