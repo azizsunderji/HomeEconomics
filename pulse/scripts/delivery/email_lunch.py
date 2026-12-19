@@ -1601,21 +1601,28 @@ def _split_entries(entries: list[dict], tier: str) -> tuple[list[dict], list[dic
 # values below were set by measurement in headless Chromium (scripts 28 and 31 of that project).
 SCAN_RULE = "#E6E6E6"
 SCAN_GAP = 56                       # visible space above and below each rule
-SCAN_TITLE_GAP = 18.8               # headline -> first bullet (desktop; 33 px baseline to capitals, see below)
+SCAN_TITLE_GAP = 20.47              # headline -> first bullet (desktop; 33 px baseline to capitals, see below)
 SCAN_ROW_GAP = 16
 SCAN_COL = 99                       # label column: widest label word ("HAPPENED") + 28
 SCAN_LABEL_PAD = 7                  # puts each label's first baseline on its text's first baseline
-SCAN_DETAIL = (23.5, 21.1)          # margins above and below "The detail" (33 px baseline to capitals each side)
+SCAN_DETAIL = (22.92, 21.73)          # margins above and below "The detail" (33 px baseline to capitals each side)
 # Owner, 19 Dec 2026: the numbered box sits on the headline's line, in the bullet column, and the headline starts where
 # the bullet text starts; box smaller and bolder; bullets larger; "The detail" bold; three equal gaps (headline to the
 # first bullet, last bullet to "The detail", "The detail" to its text), measured from the upper text's baseline to the
 # lower text's capital height in headless Chromium (OVH/2026_12_19_NoonOddsEnds/scripts/08_headrow_spacing.py).
-SCAN_BOX = 20                       # numbered box, square
-SCAN_IND = 32                       # bullet column = box + 12 px gap; headline and bullet text start here
-SCAN_BULLET_PX = 22                 # bullet glyph size (text is 17 px)
-SCAN_BULLET_TOP = 1                 # nudges the bullet onto the middle of the first line's lower-case letters
-SCAN_BOX_TOP = (4, 1)             # box top padding (desktop, phone): box centred on the headline's capitals
-SCAN_TITLE_GAP_PHONE = 20               # phone headline is 20 px, so its baseline sits higher in the line
+# Round 2 (same day): the box's top and bottom edges sit on the top and bottom of the headline's first capital, so its
+# height is the capital height (25 px headline on desktop, 20 px on phones); square bullets centred on the first line's
+# lower-case letters. Measured with San Francisco (Apple's system font, what the owner reads in) loaded in headless
+# Chromium. Pairs are (desktop, phone).
+SCAN_BOX = (17.61, 14.09)           # box outer size = capital height of the headline
+SCAN_BOX_TOP = (7.56, 6.25)       # box top padding = capital top within the headline's first line
+SCAN_BOX_NUM = (11, 9)              # number size inside the box
+SCAN_BOX_NUDGE = (0, 0.5)           # top padding inside the box: centres the number (it sits half a pixel high on phones)
+SCAN_BOX_GAP = 12                   # box to headline; the bullet column is box + gap, so bullet text aligns with it
+SCAN_IND = tuple(round(b + SCAN_BOX_GAP, 2) for b in SCAN_BOX)
+SCAN_SQ = 6                         # square bullet side
+SCAN_SQ_TOP = 11.12                # square's top within the 25.5 px first line of 17 px text
+SCAN_TITLE_GAP_PHONE = 21.88             # phone headline is 20 px, so its baseline sits higher in the line
 SCAN_HL = "#D6F1FF"                 # light brand blue (owner, 18 Dec 2026)
 SCAN_SIGNUP = "https://homeeconomics.us/noon?src=share"
 _SCAN_CAPS = "font-size:11.5px; letter-spacing:0.08em; text-transform:uppercase;"
@@ -1664,9 +1671,10 @@ def _scan_row(key: str, inner: str, last: bool = False) -> str:
     if key in ("my_take", "verdict"):
         inner = "My take: " + inner
     return (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 {0 if last else SCAN_ROW_GAP}px 0;"><tr>'
-            f'<td width="{SCAN_IND}" valign="top" style="width:{SCAN_IND}px; min-width:{SCAN_IND}px; vertical-align:top; '
-            f'padding:{SCAN_BULLET_TOP}px 0 0 0; font-family:{FONT}; font-size:{SCAN_BULLET_PX}px; line-height:25px; '
-            f'color:{INK};"><div class="scbul" style="width:{SCAN_BOX}px; text-align:center;">&bull;</div></td>'
+            f'<td class="scind" width="{SCAN_IND[0]}" valign="top" style="width:{SCAN_IND[0]}px; min-width:{SCAN_IND[0]}px; '
+            f'vertical-align:top; padding:0;"><div class="scbul" style="width:{SCAN_BOX[0]}px; padding-top:{SCAN_SQ_TOP}px;">'
+            f'<div style="width:{SCAN_SQ}px; height:{SCAN_SQ}px; margin:0 auto; background-color:{INK}; font-size:0; '
+            f'line-height:0;">&nbsp;</div></div></td>'
             f'<td valign="top" style="vertical-align:top; font-family:{FONT}; font-size:17px; line-height:1.5; '
             f'color:{INK};">{inner}</td></tr></table>')
 
@@ -1746,14 +1754,13 @@ def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
 def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier: str) -> str:
     s = e.get("scan") or {}
     hl = s.get("highlights") or {}
-    b = SCAN_BOX - 4                                   # inner size: the 2 px border sits outside the content box
-    box = (f'<table cellpadding="0" cellspacing="0"><tr>'
-           f'<td class="scbox" align="center" valign="middle" width="{b}" height="{b}" style="border:2px solid {INK}; '
-           f'border-radius:3px; width:{b}px; height:{b}px; padding:0; text-align:center; font-family:{FONT}; '
-           f'font-size:12px; line-height:1; font-weight:800; color:{INK};">{num}</td></tr></table>')
+    b = SCAN_BOX[0]
+    box = (f'<div class="scbox" style="box-sizing:border-box; width:{b}px; height:{b}px; border:2px solid {INK}; '
+           f'border-radius:3px; text-align:center; font-family:{FONT}; font-size:{SCAN_BOX_NUM[0]}px; '
+           f'padding-top:{SCAN_BOX_NUDGE[0]}px; line-height:{round(b - 4 - SCAN_BOX_NUDGE[0], 2)}px; font-weight:800; color:{INK};">{num}</div>')
     head = (f'<a name="t{num}" id="t{num}"></a>' + _scan_rule(SCAN_GAP)
             + f'<table class="hlrow" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 {SCAN_TITLE_GAP}px 0;"><tr>'
-              f'<td class="hlboxcell" width="{SCAN_IND}" valign="top" style="width:{SCAN_IND}px; min-width:{SCAN_IND}px; '
+              f'<td class="hlboxcell" width="{SCAN_IND[0]}" valign="top" style="width:{SCAN_IND[0]}px; min-width:{SCAN_IND[0]}px; '
               f'vertical-align:top; padding:{SCAN_BOX_TOP[0]}px 0 0 0;">{box}</td>'
               f'<td class="hl" valign="top" style="vertical-align:top; padding:0; font-family:{FONT}; font-size:25px; '
               f'line-height:1.25; font-weight:700; color:{INK};">{_esc(_scan_title(e))}</td></tr></table>')
@@ -1770,7 +1777,7 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
             rows += _scan_row("my_take", _scan_mark(_scan_first_sentence(take), hl.get("my_take")) + "&nbsp; "
                               + up("Upgrade to read why"), last=True)
         else:
-            rows += (f'<div style="margin:{SCAN_ROW_GAP}px 0 0 {SCAN_IND}px; font-family:{FONT}; font-size:17px; '
+            rows += (f'<div class="scindm" style="margin:{SCAN_ROW_GAP}px 0 0 {SCAN_IND[0]}px; font-family:{FONT}; font-size:17px; '
                      f'line-height:1.5;">{up("Upgrade to read the full theme")}</div>')
         inner = head + rows
     else:
@@ -1896,7 +1903,11 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
   .fp-cell img {{ max-width: 100% !important; }}
   .hl {{ font-size: 20px !important; }}
   .hlrow {{ margin-bottom: {SCAN_TITLE_GAP_PHONE}px !important; }}
-  .hlboxcell {{ padding-top: {SCAN_BOX_TOP[1]}px !important; }}
+  .hlboxcell {{ padding-top: {SCAN_BOX_TOP[1]}px !important; width: {SCAN_IND[1]}px !important; min-width: {SCAN_IND[1]}px !important; }}
+  .scbox {{ width: {SCAN_BOX[1]}px !important; height: {SCAN_BOX[1]}px !important; font-size: {SCAN_BOX_NUM[1]}px !important; line-height: {round(SCAN_BOX[1] - 4 - SCAN_BOX_NUDGE[1], 2)}px !important; padding-top: {SCAN_BOX_NUDGE[1]}px !important; }}
+  .scind {{ width: {SCAN_IND[1]}px !important; min-width: {SCAN_IND[1]}px !important; }}
+  .scbul {{ width: {SCAN_BOX[1]}px !important; }}
+  .scindm {{ margin-left: {SCAN_IND[1]}px !important; }}
 }}
 </style>
 </head>
