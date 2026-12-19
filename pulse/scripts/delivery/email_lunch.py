@@ -1601,11 +1601,21 @@ def _split_entries(entries: list[dict], tier: str) -> tuple[list[dict], list[dic
 # values below were set by measurement in headless Chromium (scripts 28 and 31 of that project).
 SCAN_RULE = "#E6E6E6"
 SCAN_GAP = 56                       # visible space above and below each rule
-SCAN_TITLE_GAP = 23                 # headline -> first summary line (28 px between letters)
+SCAN_TITLE_GAP = 18.8               # headline -> first bullet (desktop; 33 px baseline to capitals, see below)
 SCAN_ROW_GAP = 16
 SCAN_COL = 99                       # label column: widest label word ("HAPPENED") + 28
 SCAN_LABEL_PAD = 7                  # puts each label's first baseline on its text's first baseline
-SCAN_DETAIL = (23, 22)              # margins above and below "The detail" (28 px between letters each side)
+SCAN_DETAIL = (23.5, 21.1)          # margins above and below "The detail" (33 px baseline to capitals each side)
+# Owner, 19 Dec 2026: the numbered box sits on the headline's line, in the bullet column, and the headline starts where
+# the bullet text starts; box smaller and bolder; bullets larger; "The detail" bold; three equal gaps (headline to the
+# first bullet, last bullet to "The detail", "The detail" to its text), measured from the upper text's baseline to the
+# lower text's capital height in headless Chromium (OVH/2026_12_19_NoonOddsEnds/scripts/08_headrow_spacing.py).
+SCAN_BOX = 20                       # numbered box, square
+SCAN_IND = 32                       # bullet column = box + 12 px gap; headline and bullet text start here
+SCAN_BULLET_PX = 22                 # bullet glyph size (text is 17 px)
+SCAN_BULLET_TOP = 1                 # nudges the bullet onto the middle of the first line's lower-case letters
+SCAN_BOX_TOP = (4, 1)             # box top padding (desktop, phone): box centred on the headline's capitals
+SCAN_TITLE_GAP_PHONE = 20               # phone headline is 20 px, so its baseline sits higher in the line
 SCAN_HL = "#D6F1FF"                 # light brand blue (owner, 18 Dec 2026)
 SCAN_SIGNUP = "https://homeeconomics.us/noon?src=share"
 _SCAN_CAPS = "font-size:11.5px; letter-spacing:0.08em; text-transform:uppercase;"
@@ -1654,8 +1664,9 @@ def _scan_row(key: str, inner: str, last: bool = False) -> str:
     if key in ("my_take", "verdict"):
         inner = "My take: " + inner
     return (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 {0 if last else SCAN_ROW_GAP}px 0;"><tr>'
-            f'<td width="22" valign="top" style="width:22px; min-width:22px; vertical-align:top; font-family:{FONT}; '
-            f'font-size:17px; line-height:1.5; color:{INK};">&bull;</td>'
+            f'<td width="{SCAN_IND}" valign="top" style="width:{SCAN_IND}px; min-width:{SCAN_IND}px; vertical-align:top; '
+            f'padding:{SCAN_BULLET_TOP}px 0 0 0; font-family:{FONT}; font-size:{SCAN_BULLET_PX}px; line-height:25px; '
+            f'color:{INK};"><div class="scbul" style="width:{SCAN_BOX}px; text-align:center;">&bull;</div></td>'
             f'<td valign="top" style="vertical-align:top; font-family:{FONT}; font-size:17px; line-height:1.5; '
             f'color:{INK};">{inner}</td></tr></table>')
 
@@ -1735,13 +1746,17 @@ def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
 def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier: str) -> str:
     s = e.get("scan") or {}
     hl = s.get("highlights") or {}
-    box = (f'<table cellpadding="0" cellspacing="0" style="margin:0 0 12px 0;"><tr>'
-           f'<td align="center" valign="middle" width="22" height="22" style="border:1.5px solid {INK}; border-radius:3px; '
-           f'width:22px; height:22px; padding:0; text-align:center; font-family:{FONT}; font-size:12px; line-height:1; '
-           f'font-weight:700; color:{INK};">{num}</td></tr></table>')
-    head = (f'<a name="t{num}" id="t{num}"></a>' + _scan_rule(SCAN_GAP) + box
-            + f'<div class="hl" style="font-family:{FONT}; font-size:25px; line-height:1.25; font-weight:700; '
-              f'color:{INK}; margin:0 0 {SCAN_TITLE_GAP}px 0;">{_esc(_scan_title(e))}</div>')
+    b = SCAN_BOX - 4                                   # inner size: the 2 px border sits outside the content box
+    box = (f'<table cellpadding="0" cellspacing="0"><tr>'
+           f'<td class="scbox" align="center" valign="middle" width="{b}" height="{b}" style="border:2px solid {INK}; '
+           f'border-radius:3px; width:{b}px; height:{b}px; padding:0; text-align:center; font-family:{FONT}; '
+           f'font-size:12px; line-height:1; font-weight:800; color:{INK};">{num}</td></tr></table>')
+    head = (f'<a name="t{num}" id="t{num}"></a>' + _scan_rule(SCAN_GAP)
+            + f'<table class="hlrow" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 {SCAN_TITLE_GAP}px 0;"><tr>'
+              f'<td class="hlboxcell" width="{SCAN_IND}" valign="top" style="width:{SCAN_IND}px; min-width:{SCAN_IND}px; '
+              f'vertical-align:top; padding:{SCAN_BOX_TOP[0]}px 0 0 0;">{box}</td>'
+              f'<td class="hl" valign="top" style="vertical-align:top; padding:0; font-family:{FONT}; font-size:25px; '
+              f'line-height:1.25; font-weight:700; color:{INK};">{_esc(_scan_title(e))}</td></tr></table>')
     take = (s.get("my_take") or "").strip()            # owner, 18 Dec 2026: an empty take drops the row
     if not _scan_unmark(take).strip():
         take = ""
@@ -1755,14 +1770,14 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
             rows += _scan_row("my_take", _scan_mark(_scan_first_sentence(take), hl.get("my_take")) + "&nbsp; "
                               + up("Upgrade to read why"), last=True)
         else:
-            rows += (f'<div style="margin:{SCAN_ROW_GAP}px 0 0 22px; font-family:{FONT}; font-size:17px; '
+            rows += (f'<div style="margin:{SCAN_ROW_GAP}px 0 0 {SCAN_IND}px; font-family:{FONT}; font-size:17px; '
                      f'line-height:1.5;">{up("Upgrade to read the full theme")}</div>')
         inner = head + rows
     else:
         summary = _fix_sentence_starts((e.get("summary") or "").strip())
         if take:
             rows += _scan_row("my_take", _scan_mark(take, hl.get("my_take")), last=True)
-        detail = (f'<div style="font-family:{FONT}; color:{INK}; {_SCAN_CAPS} line-height:1.3; '
+        detail = (f'<div class="scdet" style="font-family:{FONT}; color:{INK}; {_SCAN_CAPS} font-weight:700; line-height:1.3; '
                   f'margin:{SCAN_DETAIL[0]}px 0 {SCAN_DETAIL[1]}px 0;">The detail</div>')
         inner = head + rows + detail + _entry_body(summary, body_text)
     inner += _scan_share(briefing, e, num, locked)
@@ -1880,6 +1895,8 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
   .fp-cell {{ display: block !important; width: 100% !important; padding: 0 0 18px 0 !important; }}
   .fp-cell img {{ max-width: 100% !important; }}
   .hl {{ font-size: 20px !important; }}
+  .hlrow {{ margin-bottom: {SCAN_TITLE_GAP_PHONE}px !important; }}
+  .hlboxcell {{ padding-top: {SCAN_BOX_TOP[1]}px !important; }}
 }}
 </style>
 </head>
