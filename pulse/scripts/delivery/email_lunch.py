@@ -1614,14 +1614,17 @@ SCAN_DETAIL = (22.92, 21.73)          # margins above and below "The detail" (33
 # height is the capital height (25 px headline on desktop, 20 px on phones); square bullets centred on the first line's
 # lower-case letters. Measured with San Francisco (Apple's system font, what the owner reads in) loaded in headless
 # Chromium. Pairs are (desktop, phone).
-SCAN_BOX = (17.61, 14.09)           # box outer size = capital height of the headline
-SCAN_BOX_TOP = (7.56, 6.25)       # box top padding = capital top within the headline's first line
-SCAN_BOX_NUM = (11, 9)              # number size inside the box
-SCAN_BOX_NUDGE = (0, 0.5)           # top padding inside the box: centres the number (it sits half a pixel high on phones)
-SCAN_BOX_GAP = 12                   # box to headline; the bullet column is box + gap, so bullet text aligns with it
-SCAN_IND = tuple(round(b + SCAN_BOX_GAP, 2) for b in SCAN_BOX)
-SCAN_SQ = 6                         # square bullet side
-SCAN_SQ_TOP = 11.12                # square's top within the 25.5 px first line of 17 px text
+# Round 3 (same day): the box is gone ("I really don't like" it). Above the headline a small-capitals label in brand
+# blue, "Theme one", "Theme two" ...; label, headline, bullets, "The detail" and its text share one left edge, and the
+# bullet text is indented. Bullets are squares sized and placed in em units on the text's own baseline: side 6/17 em,
+# raised so the square's centre sits at half the x-height (San Francisco: x-height 1040/2048 em), whatever the font
+# size a mail app ends up using.
+SCAN_IND = 22                       # bullet column; the bullet text starts here
+SCAN_SQ_EM = 0.3529                 # square side (6 px at 17 px)
+SCAN_SQ_RAISE_EM = 0.0527           # bottom of the square above the baseline: 1040/2048/2 - 0.3529/2, less 0.42 px of layout rounding measured at 17 px
+SCAN_LABEL_GAP = (2.63, 3.94)       # label -> headline (desktop, phone): 14 px from the label baseline to the headline capitals
+SCAN_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+              "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
 SCAN_TITLE_GAP_PHONE = 21.88             # phone headline is 20 px, so its baseline sits higher in the line
 SCAN_HL = "#D6F1FF"                 # light brand blue (owner, 18 Dec 2026)
 SCAN_SIGNUP = "https://homeeconomics.us/noon?src=share"
@@ -1671,10 +1674,10 @@ def _scan_row(key: str, inner: str, last: bool = False) -> str:
     if key in ("my_take", "verdict"):
         inner = "My take: " + inner
     return (f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 {0 if last else SCAN_ROW_GAP}px 0;"><tr>'
-            f'<td class="scind" width="{SCAN_IND[0]}" valign="top" style="width:{SCAN_IND[0]}px; min-width:{SCAN_IND[0]}px; '
-            f'vertical-align:top; padding:0;"><div class="scbul" style="width:{SCAN_BOX[0]}px; padding-top:{SCAN_SQ_TOP}px;">'
-            f'<div style="width:{SCAN_SQ}px; height:{SCAN_SQ}px; margin:0 auto; background-color:{INK}; font-size:0; '
-            f'line-height:0;">&nbsp;</div></div></td>'
+            f'<td width="{SCAN_IND}" valign="top" style="width:{SCAN_IND}px; min-width:{SCAN_IND}px; vertical-align:top; '
+            f'padding:0; font-family:{FONT}; font-size:17px; line-height:1.5; color:{INK};">'
+            f'<span class="scsq" style="display:inline-block; width:{SCAN_SQ_EM}em; height:{SCAN_SQ_EM}em; overflow:hidden; '
+            f'vertical-align:{SCAN_SQ_RAISE_EM}em; background-color:{INK};"></span></td>'
             f'<td valign="top" style="vertical-align:top; font-family:{FONT}; font-size:17px; line-height:1.5; '
             f'color:{INK};">{inner}</td></tr></table>')
 
@@ -1754,16 +1757,15 @@ def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
 def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier: str) -> str:
     s = e.get("scan") or {}
     hl = s.get("highlights") or {}
-    b = SCAN_BOX[0]
-    box = (f'<div class="scbox" style="box-sizing:border-box; width:{b}px; height:{b}px; border:2px solid {INK}; '
-           f'border-radius:3px; text-align:center; font-family:{FONT}; font-size:{SCAN_BOX_NUM[0]}px; '
-           f'padding-top:{SCAN_BOX_NUDGE[0]}px; line-height:{round(b - 4 - SCAN_BOX_NUDGE[0], 2)}px; font-weight:800; color:{INK};">{num}</div>')
+    try:
+        word = SCAN_WORDS[int(num) - 1]
+    except (ValueError, IndexError, TypeError):
+        word = str(num)
     head = (f'<a name="t{num}" id="t{num}"></a>' + _scan_rule(SCAN_GAP)
-            + f'<table class="hlrow" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 {SCAN_TITLE_GAP}px 0;"><tr>'
-              f'<td class="hlboxcell" width="{SCAN_IND[0]}" valign="top" style="width:{SCAN_IND[0]}px; min-width:{SCAN_IND[0]}px; '
-              f'vertical-align:top; padding:{SCAN_BOX_TOP[0]}px 0 0 0;">{box}</td>'
-              f'<td class="hl" valign="top" style="vertical-align:top; padding:0; font-family:{FONT}; font-size:25px; '
-              f'line-height:1.25; font-weight:700; color:{INK};">{_esc(_scan_title(e))}</td></tr></table>')
+            + f'<div class="sclab" style="font-family:{FONT}; color:{BLUE}; {_SCAN_CAPS} font-weight:700; line-height:1.3; '
+              f'margin:0 0 {SCAN_LABEL_GAP[0]}px 0;">Theme {word}</div>'
+            + f'<div class="hl hlrow" style="font-family:{FONT}; font-size:25px; line-height:1.25; font-weight:700; '
+              f'color:{INK}; margin:0 0 {SCAN_TITLE_GAP}px 0;">{_esc(_scan_title(e))}</div>')
     take = (s.get("my_take") or "").strip()            # owner, 18 Dec 2026: an empty take drops the row
     if not _scan_unmark(take).strip():
         take = ""
@@ -1777,7 +1779,7 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
             rows += _scan_row("my_take", _scan_mark(_scan_first_sentence(take), hl.get("my_take")) + "&nbsp; "
                               + up("Upgrade to read why"), last=True)
         else:
-            rows += (f'<div class="scindm" style="margin:{SCAN_ROW_GAP}px 0 0 {SCAN_IND[0]}px; font-family:{FONT}; font-size:17px; '
+            rows += (f'<div style="margin:{SCAN_ROW_GAP}px 0 0 {SCAN_IND}px; font-family:{FONT}; font-size:17px; '
                      f'line-height:1.5;">{up("Upgrade to read the full theme")}</div>')
         inner = head + rows
     else:
@@ -1903,11 +1905,7 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
   .fp-cell img {{ max-width: 100% !important; }}
   .hl {{ font-size: 20px !important; }}
   .hlrow {{ margin-bottom: {SCAN_TITLE_GAP_PHONE}px !important; }}
-  .hlboxcell {{ padding-top: {SCAN_BOX_TOP[1]}px !important; width: {SCAN_IND[1]}px !important; min-width: {SCAN_IND[1]}px !important; }}
-  .scbox {{ width: {SCAN_BOX[1]}px !important; height: {SCAN_BOX[1]}px !important; font-size: {SCAN_BOX_NUM[1]}px !important; line-height: {round(SCAN_BOX[1] - 4 - SCAN_BOX_NUDGE[1], 2)}px !important; padding-top: {SCAN_BOX_NUDGE[1]}px !important; }}
-  .scind {{ width: {SCAN_IND[1]}px !important; min-width: {SCAN_IND[1]}px !important; }}
-  .scbul {{ width: {SCAN_BOX[1]}px !important; }}
-  .scindm {{ margin-left: {SCAN_IND[1]}px !important; }}
+  .sclab {{ margin-bottom: {SCAN_LABEL_GAP[1]}px !important; }}
 }}
 </style>
 </head>
