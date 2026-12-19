@@ -1798,6 +1798,13 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
 ODDS_SOURCE_COL = 120    # left column of Odds and ends: the source in small caps
 
 
+def _odds_head(headline: str) -> tuple[str, str]:
+    """Headline split before its last word: ("NAR eyes a flat 2027: 9 takeaways from its housing ", "forecast")."""
+    h = " ".join(str(headline).split())
+    i = h.rfind(" ")
+    return (h[:i + 1], h[i + 1:]) if i > 0 else ("", h)
+
+
 def _odds_ends(briefing: dict, scannable: bool) -> str:
     """Odds and ends (owner, 19 Dec 2026): pieces of the day that did not make the ten themes, after the themes and
     before the paper. Left column the source in small caps, right column the headline linked to the piece. The free
@@ -1820,7 +1827,11 @@ def _odds_ends(briefing: dict, scannable: bool) -> str:
         f'line-height:1.35;">{_esc(r["source"])}</td>'
         f'<td valign="top" style="vertical-align:top; padding:0 0 {14 if i < len(rows) - 1 else 0}px 0; '
         f'font-family:{FONT}; font-size:16px; line-height:1.45; color:{INK};">'
-        f'<a href="{_esc(r["url"])}" target="_blank" style="{BODY_LINK_STYLE}">{_esc(r["headline"])}</a></td></tr>'
+        # owner, 19 Dec 2026: the whole headline as a link was distracting; plain headline + a small blue "link"
+        # (the last word travels with it, so "link" never sits alone on a line)
+        f'{_esc(_odds_head(r["headline"])[0])}<span style="white-space:nowrap;">{_esc(_odds_head(r["headline"])[1])}'
+        f'&nbsp;&nbsp;<a href="{_esc(r["url"])}" target="_blank" style="color:{BLUE}; text-decoration:underline; '
+        f'text-underline-offset:2px; font-size:13px;">link</a></span></td></tr>'
         for i, r in enumerate(rows))
     if scannable:
         head = (_scan_rule(SCAN_GAP)
