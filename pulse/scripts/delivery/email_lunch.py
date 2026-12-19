@@ -1601,11 +1601,11 @@ def _split_entries(entries: list[dict], tier: str) -> tuple[list[dict], list[dic
 # values below were set by measurement in headless Chromium (scripts 28 and 31 of that project).
 SCAN_RULE = "#E6E6E6"
 SCAN_GAP = 56                       # visible space above and below each rule
-SCAN_TITLE_GAP = 20.47              # headline -> first bullet (desktop; 33 px baseline to capitals, see below)
+SCAN_TITLE_GAP = 20.10              # headline -> first bullet (desktop; 33 px baseline to capitals, see below)
 SCAN_ROW_GAP = 16
 SCAN_COL = 99                       # label column: widest label word ("HAPPENED") + 28
 SCAN_LABEL_PAD = 7                  # puts each label's first baseline on its text's first baseline
-SCAN_DETAIL = (22.92, 21.73)          # margins above and below "The detail" (33 px baseline to capitals each side)
+SCAN_DETAIL = (22.40, 22.43)          # margins above and below "The detail" (33 px baseline to capitals each side)
 # Owner, 19 Dec 2026: the numbered box sits on the headline's line, in the bullet column, and the headline starts where
 # the bullet text starts; box smaller and bolder; bullets larger; "The detail" bold; three equal gaps (headline to the
 # first bullet, last bullet to "The detail", "The detail" to its text), measured from the upper text's baseline to the
@@ -1621,11 +1621,13 @@ SCAN_DETAIL = (22.92, 21.73)          # margins above and below "The detail" (33
 # size a mail app ends up using.
 SCAN_IND = 22                       # bullet column; the bullet text starts here
 SCAN_SQ_EM = 0.3529                 # square side (6 px at 17 px)
-SCAN_SQ_RAISE_EM = 0.0527           # bottom of the square above the baseline: 1040/2048/2 - 0.3529/2, less 0.42 px of layout rounding measured at 17 px
-SCAN_LABEL_GAP = (2.63, 3.94)       # label -> headline (desktop, phone): 14 px from the label baseline to the headline capitals
+# The square uses vertical-align:middle, which CSS defines as "midpoint at the baseline plus half the x-height": the
+# centre of the lower-case letters in whatever font the reader sees. A raise in em (tried first) is ignored by some mail
+# apps, which drop the square onto the baseline (owner, 19 Dec 2026: "still slightly low").
+SCAN_LABEL_GAP = (3.53, 5.13)       # label -> headline (desktop, phone): 14 px from the label baseline to the headline capitals
 SCAN_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
               "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
-SCAN_TITLE_GAP_PHONE = 21.88             # phone headline is 20 px, so its baseline sits higher in the line
+SCAN_TITLE_GAP_PHONE = 21.23             # phone headline is 20 px, so its baseline sits higher in the line
 SCAN_HL = "#D6F1FF"                 # light brand blue (owner, 18 Dec 2026)
 SCAN_SIGNUP = "https://homeeconomics.us/noon?src=share"
 _SCAN_CAPS = "font-size:11.5px; letter-spacing:0.08em; text-transform:uppercase;"
@@ -1677,7 +1679,7 @@ def _scan_row(key: str, inner: str, last: bool = False) -> str:
             f'<td width="{SCAN_IND}" valign="top" style="width:{SCAN_IND}px; min-width:{SCAN_IND}px; vertical-align:top; '
             f'padding:0; font-family:{FONT}; font-size:17px; line-height:1.5; color:{INK};">'
             f'<span class="scsq" style="display:inline-block; width:{SCAN_SQ_EM}em; height:{SCAN_SQ_EM}em; overflow:hidden; '
-            f'vertical-align:{SCAN_SQ_RAISE_EM}em; background-color:{INK};"></span></td>'
+            f'vertical-align:middle; background-color:{INK};"></span></td>'
             f'<td valign="top" style="vertical-align:top; font-family:{FONT}; font-size:17px; line-height:1.5; '
             f'color:{INK};">{inner}</td></tr></table>')
 
