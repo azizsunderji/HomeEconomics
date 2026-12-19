@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Housing at Noon — editor</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/static/favicon.png" sizes="64x64" type="image/png"><link rel="shortcut icon" href="/favicon.ico">
-<link rel="stylesheet" href="/static/style.css?v=20261218scan10"></head>
+<link rel="stylesheet" href="/static/style.css?v=20261219odds2"></head>
 <body>
 <div class="topbar"><div class="inner">
   <span class="brand">Housing at Noon</span>
@@ -43,6 +43,12 @@
     <div id="deleted"></div>
   </section>
 
+  <section id="oddsSection">
+    <h2>Odds and ends</h2>
+    <div class="count">Other pieces of the day, after the themes. Free readers see the headlines; the links open only in the premium edition.</div>
+    <div id="odds"></div>
+  </section>
+
   <section id="paperSection">
     <h2>Paper of the Day</h2>
     <div id="paper"></div>
@@ -59,23 +65,9 @@
 </div>
 
 <div class="actions">
-<div class="recbar" id="recbar" data-mode="idle"><div class="rb-inner">
-  <button class="btn rb-rec" id="rbRec" title="Record the audio edition"><span class="rb-dot"></span>Rec</button>
-  <button class="btn" id="rbPause" hidden>Pause</button>
-  <button class="btn rb-stop" id="rbStop" hidden>Stop</button>
-  <span class="rb-time" id="rbTime" hidden>0:00</span>
-  <span class="rb-saved" id="rbSaved"></span>
-  <span class="rb-meter"><span id="rbFill"></span></span>
-  <select id="rbMic" title="Microphone"><option value="">Microphone</option></select>
-  <button class="btn" id="rbPlayFull" hidden></button>
-  <button class="btn" id="rbPlayFree" hidden></button>
-  <button class="btn primary" id="rbUse" hidden title="Make this recording live: the email gets a Listen link">Use</button>
-  <button class="btn" id="rbHide" hidden title="Hide this recording from readers">Hide</button>
-  <button class="btn primary" id="rbFinish" hidden title="Process what was saved so far">Finish</button>
-  <button class="btn danger" id="rbDiscard" hidden title="Throw away the unfinished recording">Discard</button>
-  <span class="rb-msg" id="rbMsg"></span>
-  <audio id="rbAudio" preload="none"></audio>
-</div></div>
+<!-- The audio recorder strip (recbar.js) was removed on 19 Dec 2026 while the audio edition is paused (owner:
+     "remove all the audio junk from the editor"). To bring it back, restore this block and the recbar.js script tag
+     from git history (commit before 19 Dec 2026). -->
 <div class="inner">
   <button class="btn" id="btnPreviewFree">Preview free</button>
   <button class="btn" id="btnPreviewPremium">Preview premium</button>
@@ -87,8 +79,7 @@
 
 <!-- shared by every Image button: opens the camera roll / files on a phone -->
 <input type="file" id="imgFile" accept="image/*,.heic,.heif" hidden>
-<script src="/static/app.js?v=20261218scan10"></script>
-<script src="/static/recbar.js?v=20261217c"></script>
+<script src="/static/app.js?v=20261219odds2"></script>
 <script src="/static/vendor/nspell-2.1.5.min.js"></script>
 <script src="/static/spellrules.js?v=20261028"></script>
 <script src="/static/spell.js?v=20261028"></script>

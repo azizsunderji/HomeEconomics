@@ -952,6 +952,41 @@
     });
   }
 
+  // ── odds and ends (owner, 19 Dec 2026) ────────────────────────────
+  // One row per piece: source, headline, link. × removes a row (kept under "Removed" with Restore).
+  function renderOdds() {
+    const host = $('#odds'); host.innerHTML = '';
+    const rows = state.json.odds_ends = state.json.odds_ends || [];
+    const gone = state.json._removed_odds = state.json._removed_odds || [];
+    if (!rows.length) host.innerHTML = '<p class="muted">No pieces today.</p>';
+    rows.forEach((r, i) => {
+      const row = document.createElement('div'); row.className = 'oddrow';
+      const f = (k, ph, extra) => '<textarea class="odd-' + k + '" data-k="' + k + '" rows="1" placeholder="' + ph + '"' + (extra || '') + '>' + esc(r[k] || '') + '</textarea>';
+      row.innerHTML = '<div class="oddhead"><span class="oddnum">' + (i + 1) + '</span>' + f('source', 'Source') +
+        (i > 0 ? '<button class="btn" data-odd="up" title="Move up">↑</button>' : '') +
+        '<button class="btn xbtn" data-odd="x">× Remove</button></div>' +
+        f('headline', 'Headline') + f('url', 'https://…', ' inputmode="url" autocapitalize="off" autocomplete="off"');
+      host.appendChild(row);   // attached first, so fitTitle measures real heights
+      $$('textarea[data-k]', row).forEach(t => {
+        fitTitle(t);
+        t.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); t.blur(); } });
+        t.addEventListener('input', () => {
+          if (/[\r\n]/.test(t.value)) t.value = t.value.replace(/[\r\n]+/g, ' ');
+          fitTitle(t); r[t.dataset.k] = t.value; touch();
+        });
+      });
+      $('[data-odd="x"]', row).addEventListener('click', () => { gone.push(rows.splice(i, 1)[0]); touch(); renderOdds(); });
+      const up = $('[data-odd="up"]', row);
+      if (up) up.addEventListener('click', () => { const [m] = rows.splice(i, 1); rows.splice(i - 1, 0, m); touch(); renderOdds(); });
+    });
+    gone.forEach((r, i) => {
+      const row = document.createElement('div'); row.className = 'deleted';
+      row.innerHTML = '<span class="t">' + esc(r.headline || '(untitled)') + ' <span class="muted" style="font-size:12px">(removed)</span></span><button class="btn">Restore</button>';
+      $('button', row).addEventListener('click', () => { rows.push(gone.splice(i, 1)[0]); touch(); renderOdds(); });
+      host.appendChild(row);
+    });
+  }
+
   // ── paper of the day ──────────────────────────────────────────────
   function renderPaper() {
     const host = $('#paper'); host.innerHTML = '';
@@ -1045,13 +1080,13 @@
 
   // ── load ──────────────────────────────────────────────────────────
   function load(data) {
-    window.noonDate = data.date; document.dispatchEvent(new CustomEvent('noon:date', { detail: data.date }));   // recbar.js
+    window.noonDate = data.date;
     state.date = data.date; state.json = data.json; state.dirty = false; state.blocked = false;
     applyMeta(data);
     $('#dateLabel').textContent = data.date_label;
     document.title = 'Housing at Noon — ' + data.date_label;
     const intro = $('#intro'); intro.innerHTML = mdToHtml(state.json.intro || '');
-    renderEntries(); renderPaper(); chip('Saved');
+    renderEntries(); renderOdds(); renderPaper(); chip('Saved');
   }
   async function boot() {
     placeToast();

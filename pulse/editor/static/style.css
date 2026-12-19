@@ -265,3 +265,13 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .sline:focus { border-bottom-color: var(--blue); }
 .sline mark { background: #D6F1FF; color: inherit; border-radius: 0.2em; padding: 0.1em 0; }
 .scanbtns { display: flex; gap: 8px; }
+/* Odds and ends (19 Dec 2026): one block per piece */
+.oddrow { border-top: 1px solid var(--line); padding: 10px 0 8px 0; }
+.oddhead { display: flex; gap: 8px; align-items: center; margin: 0 0 2px 0; }
+.oddhead .oddnum { font-size: 12px; font-weight: 700; color: var(--muted); min-width: 16px; }
+.oddhead .btn { padding: 2px 8px; font-size: 12px; flex: 0 0 auto; }
+.oddrow textarea { width: 100%; display: block; margin: 0; font: inherit; border: 0; border-radius: 0; outline: none; background: transparent; color: var(--ink); resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-appearance: none; appearance: none; padding: 3px 0; }
+.oddrow textarea:focus { box-shadow: 0 1px 0 var(--blue); }
+.oddrow .odd-source { flex: 1; min-width: 0; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+.oddrow .odd-headline { font-size: 16px; line-height: 1.4; }
+.oddrow .odd-url { font-size: 12px; color: var(--muted); }

@@ -211,13 +211,31 @@ def ingest(date: str | None = None, replace: bool = False) -> dict | None:
     # owner edits them in the editor (a failure leaves a theme without them; it then renders as before, and the
     # editor's Redraft button can fill it in).
     draft["layout"] = "scannable"
+    # Owner, 19 Dec 2026: ten themes a day; the rest wait under "deleted" in the editor (restorable), and the day's
+    # other pieces go to Odds and ends (odds.py).
+    cut: list[dict] = []
+    try:
+        import odds
+        cut = odds.cap_themes(draft)
+        if cut:
+            logger.info(f"kept the top {odds.MAX_THEMES} themes; {len(cut)} moved to deleted")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"theme cap skipped: {e}")
     try:
         import scan
         failed = scan.draft_all(draft)
+        if cut:  # summaries for the cut themes too, so one restored in the editor renders in the same layout
+            failed += scan.draft_all({"entries": cut})
         if failed:
             logger.warning(f"scan summaries failed for {len(failed)} theme(s): {failed}")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"scan summaries skipped: {e}")
+    try:
+        import odds
+        picked = odds.build(draft, rid, cut)
+        logger.info(f"odds and ends: {len(picked)} pieces")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"odds and ends skipped: {e}")
     row = drafts.create(date, rid, draft, replace=replace)
     logger.info(f"draft {date} created from briefing #{rid} ({len(draft['entries'])} entries)")
     _relay_rate_warnings(draft, date)

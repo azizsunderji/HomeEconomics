@@ -1769,6 +1769,42 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
     return f'<table width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:0;">{inner}</td></tr></table>\n'
 
 
+ODDS_SOURCE_COL = 120    # left column of Odds and ends: the source in small caps
+
+
+def _odds_ends(briefing: dict, scannable: bool) -> str:
+    """Odds and ends (owner, 19 Dec 2026): pieces of the day that did not make the ten themes, after the themes and
+    before the paper. Left column the source in small caps, right column the headline linked to the piece. The free
+    and social editions wall every link (make_free_variant); the premium edition goes to the source. Rows whose link
+    a theme now cites (an entry restored in the editor) are left out."""
+    rows = [r for r in (briefing.get("odds_ends") or [])
+            if isinstance(r, dict) and r.get("url") and r.get("headline") and r.get("source")]
+    if not rows:
+        return ""
+    cited = set()
+    for e in briefing.get("entries") or []:
+        if isinstance(e, dict):
+            cited |= {u.rstrip("/") for u in re.findall(r"\]\((https?://[^)\s]+)", e.get("summary") or "")}
+    rows = [r for r in rows if r["url"].rstrip("/") not in cited]
+    if not rows:
+        return ""
+    body = "".join(
+        f'<tr><td width="{ODDS_SOURCE_COL}" valign="top" style="width:{ODDS_SOURCE_COL}px; vertical-align:top; '
+        f'padding:4px 14px {14 if i < len(rows) - 1 else 0}px 0; font-family:{FONT}; color:{INK}; {_SCAN_CAPS} '
+        f'line-height:1.35;">{_esc(r["source"])}</td>'
+        f'<td valign="top" style="vertical-align:top; padding:0 0 {14 if i < len(rows) - 1 else 0}px 0; '
+        f'font-family:{FONT}; font-size:16px; line-height:1.45; color:{INK};">'
+        f'<a href="{_esc(r["url"])}" target="_blank" style="{BODY_LINK_STYLE}">{_esc(r["headline"])}</a></td></tr>'
+        for i, r in enumerate(rows))
+    if scannable:
+        head = (_scan_rule(SCAN_GAP)
+                + f'<div style="font-family:{FONT}; font-size:17px; font-weight:700; color:{INK}; margin:0 0 18px 0;">'
+                  f'Odds and ends</div>')
+    else:
+        head = _spacer(SECTION_GAP) + _kicker("Odds and ends")
+    return head + f'<table width="100%" cellpadding="0" cellspacing="0">{body}</table>\n'
+
+
 # ── Main renderer ───────────────────────────────────────────────────────
 
 def render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str, int]:
@@ -2007,6 +2043,8 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
             f'{withheld_links}</div>'
             f'</td></tr></table>\n'
         )
+
+    parts.append(_odds_ends(briefing, scannable))
 
     if not briefing.get("_web_no_frontpages"):  # archive pages of older editions leave the front pages out
         # ── Front pages ──
