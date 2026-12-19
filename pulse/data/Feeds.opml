@@ -175,5 +175,91 @@
       <outline text="New York YIMBY (via Google News)" title="New York YIMBY (via Google News)" type="rss" htmlUrl="https://newyorkyimby.com" xmlUrl="https://noon.homeeconomics.us/feeds/gn_new-york-yimby.xml" />
       <outline text="NYU Furman Center (via Google News)" title="NYU Furman Center (via Google News)" type="rss" htmlUrl="https://furmancenter.org" xmlUrl="https://noon.homeeconomics.us/feeds/gn_nyu-furman-center.xml" />
     </outline>
+    <outline title="ThinkTanks" text="ThinkTanks">
+      <outline text="Shelterforce" title="Shelterforce" type="rss" htmlUrl="https://shelterforce.org/" xmlUrl="https://shelterforce.org/feed/" />
+      <outline text="Next City" title="Next City" type="rss" htmlUrl="https://nextcity.org/" xmlUrl="https://nextcity.org/feeds/topic/housing" />
+      <outline text="Reason" title="Reason" type="rss" htmlUrl="https://reason.com/" xmlUrl="https://reason.com/tag/zoning/feed/" />
+      <outline text="Market Urbanism" title="Market Urbanism" type="rss" htmlUrl="https://marketurbanism.com/" xmlUrl="https://marketurbanism.com/feed/" />
+      <outline text="National Low Income Housing Coalition" title="National Low Income Housing Coalition" type="rss" htmlUrl="https://nlihc.org/" xmlUrl="https://nlihc.org/rss.xml" />
+      <outline text="Strong Towns" title="Strong Towns" type="rss" htmlUrl="https://www.strongtowns.org/journal" xmlUrl="https://www.strongtowns.org/journal/rss.xml" />
+      <outline text="Terner Center for Housing Innovation" title="Terner Center for Housing Innovation" type="rss" htmlUrl="https://ternercenter.berkeley.edu/" xmlUrl="https://ternercenter.berkeley.edu/feed/" />
+      <outline text="UCLA Lewis Center" title="UCLA Lewis Center" type="rss" htmlUrl="https://lewis.ucla.edu/" xmlUrl="https://lewis.ucla.edu/feed/" />
+      <outline text="California YIMBY" title="California YIMBY" type="rss" htmlUrl="https://cayimby.org/" xmlUrl="https://cayimby.org/feed/" />
+      <outline text="Kinder Institute Urban Edge" title="Kinder Institute Urban Edge" type="rss" htmlUrl="https://kinder.rice.edu/urbanedge" xmlUrl="https://kinder.rice.edu/urbanedge/feed" />
+      <outline text="Goldwater Institute" title="Goldwater Institute" type="rss" htmlUrl="https://www.goldwaterinstitute.org/" xmlUrl="https://www.goldwaterinstitute.org/feed/" />
+      <outline text="Pioneer Institute" title="Pioneer Institute" type="rss" htmlUrl="https://pioneerinstitute.org/" xmlUrl="https://pioneerinstitute.org/feed/" />
+      <outline text="Urban Land" title="Urban Land" type="rss" htmlUrl="https://urbanland.uli.org/" xmlUrl="https://urbanland.uli.org/index.rss" />
+      <outline text="AEI" title="AEI" type="rss" htmlUrl="https://aei.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_aei.xml" />
+      <outline text="Cato Institute" title="Cato Institute" type="rss" htmlUrl="https://cato.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_cato.xml" />
+      <outline text="Mercatus Center" title="Mercatus Center" type="rss" htmlUrl="https://mercatus.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_mercatus.xml" />
+      <outline text="Niskanen Center" title="Niskanen Center" type="rss" htmlUrl="https://niskanencenter.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_niskanen.xml" />
+      <outline text="Pacific Legal Foundation" title="Pacific Legal Foundation" type="rss" htmlUrl="https://pacificlegal.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_pacific-legal.xml" />
+      <outline text="Washington Policy Center" title="Washington Policy Center" type="rss" htmlUrl="https://washingtonpolicy.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_washington-policy-center.xml" />
+      <outline text="Illinois Policy Institute" title="Illinois Policy Institute" type="rss" htmlUrl="https://illinoispolicy.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_illinois-policy.xml" />
+      <outline text="The Nation" title="The Nation" type="rss" htmlUrl="https://thenation.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_the-nation.xml" />
+      <outline text="In These Times" title="In These Times" type="rss" htmlUrl="https://inthesetimes.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_in-these-times.xml" />
+      <outline text="The American Prospect" title="The American Prospect" type="rss" htmlUrl="https://prospect.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_american-prospect.xml" />
+      <outline text="Jacobin" title="Jacobin" type="rss" htmlUrl="https://jacobin.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_jacobin.xml" />
+      <outline text="Planetizen" title="Planetizen" type="rss" htmlUrl="https://planetizen.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_planetizen.xml" />
+    </outline>
+    <outline title="Regional" text="Regional">
+      <outline text="Greater Greater Washington" title="Greater Greater Washington" type="rss" htmlUrl="https://ggwash.org/" xmlUrl="https://ggwash.org/rss/topic/housing" />
+      <outline text="KUT" title="KUT" type="rss" htmlUrl="https://www.kut.org/" xmlUrl="https://www.kut.org/housing.rss" />
+      <outline text="Denver Gazette" title="Denver Gazette" type="rss" htmlUrl="https://www.denvergazette.com/" xmlUrl="https://www.denvergazette.com/category/news/real-estate/feed/" />
+      <outline text="Chicago Sun-Times" title="Chicago Sun-Times" type="rss" htmlUrl="https://chicago.suntimes.com/" xmlUrl="https://chicago.suntimes.com/rss/real-estate/index.xml" />
+      <outline text="San Jose Spotlight" title="San Jose Spotlight" type="rss" htmlUrl="https://sanjosespotlight.com/" xmlUrl="https://sanjosespotlight.com/category/housing/feed/" />
+      <outline text="Urbanize Atlanta" title="Urbanize Atlanta" type="rss" htmlUrl="https://atlanta.urbanize.city/" xmlUrl="https://atlanta.urbanize.city/rss.xml" />
+      <outline text="Urbanize Chicago" title="Urbanize Chicago" type="rss" htmlUrl="https://chicago.urbanize.city/" xmlUrl="https://chicago.urbanize.city/rss.xml" />
+      <outline text="Urbanize LA" title="Urbanize LA" type="rss" htmlUrl="https://la.urbanize.city/" xmlUrl="https://la.urbanize.city/rss.xml" />
+      <outline text="SF YIMBY" title="SF YIMBY" type="rss" htmlUrl="https://sfyimby.com/" xmlUrl="https://sfyimby.com/feed" />
+      <outline text="Chicago YIMBY" title="Chicago YIMBY" type="rss" htmlUrl="https://chicagoyimby.com/" xmlUrl="https://chicagoyimby.com/feed" />
+      <outline text="The Real Deal: South Florida" title="The Real Deal: South Florida" type="rss" htmlUrl="https://therealdeal.com/miami/" xmlUrl="https://therealdeal.com/miami/feed/" />
+      <outline text="The Real Deal: Chicago" title="The Real Deal: Chicago" type="rss" htmlUrl="https://therealdeal.com/chicago/" xmlUrl="https://therealdeal.com/chicago/feed/" />
+      <outline text="The Real Deal: Los Angeles" title="The Real Deal: Los Angeles" type="rss" htmlUrl="https://therealdeal.com/la/" xmlUrl="https://therealdeal.com/la/feed/" />
+      <outline text="Miami Today" title="Miami Today" type="rss" htmlUrl="https://www.miamitodaynews.com/" xmlUrl="https://www.miamitodaynews.com/feed/" />
+      <outline text="Miami Herald" title="Miami Herald" type="rss" htmlUrl="https://www.miamiherald.com/news/business/real-estate-news/" xmlUrl="https://feeds.mcclatchy.com/miamiherald/sections/news/business/real-estate-news/stories" />
+      <outline text="Cromford Report" title="Cromford Report" type="rss" htmlUrl="https://v2.cromfordreport.com/" xmlUrl="https://v2.cromfordreport.com/feed/" />
+      <outline text="Banker &amp; Tradesman" title="Banker &amp; Tradesman" type="rss" htmlUrl="https://bankerandtradesman.com/" xmlUrl="https://bankerandtradesman.com/feed/" />
+      <outline text="Seattle Times" title="Seattle Times" type="rss" htmlUrl="https://www.seattletimes.com/business/real-estate/" xmlUrl="https://www.seattletimes.com/business/real-estate/feed/" />
+      <outline text="Windermere Real Estate" title="Windermere Real Estate" type="rss" htmlUrl="https://www.windermere.com/blog" xmlUrl="https://www.windermere.com/blog/feed" />
+      <outline text="CandysDirt" title="CandysDirt" type="rss" htmlUrl="https://candysdirt.com/" xmlUrl="https://candysdirt.com/feed/" />
+      <outline text="Texas Tribune" title="Texas Tribune" type="rss" htmlUrl="https://www.texastribune.org/" xmlUrl="https://www.texastribune.org/feeds/main/" />
+      <outline text="CommonWealth Beacon" title="CommonWealth Beacon" type="rss" htmlUrl="https://commonwealthbeacon.org/" xmlUrl="https://commonwealthbeacon.org/feed/" />
+      <outline text="Orange County Register" title="Orange County Register" type="rss" htmlUrl="https://ocregister.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_orange-county-register.xml" />
+      <outline text="PubliCola" title="PubliCola" type="rss" htmlUrl="https://publicola.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_publicola.xml" />
+      <outline text="The Stranger" title="The Stranger" type="rss" htmlUrl="https://thestranger.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_the-stranger.xml" />
+      <outline text="Puget Sound Business Journal" title="Puget Sound Business Journal" type="rss" htmlUrl="https://bizjournals.com/seattle/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_puget-sound-business-journal.xml" />
+      <outline text="Axios Seattle" title="Axios Seattle" type="rss" htmlUrl="https://axios.com/local/seattle/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_axios-seattle.xml" />
+      <outline text="Atlanta Journal-Constitution" title="Atlanta Journal-Constitution" type="rss" htmlUrl="https://ajc.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_atlanta-journal-constitution.xml" />
+      <outline text="SaportaReport" title="SaportaReport" type="rss" htmlUrl="https://saportareport.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_saportareport.xml" />
+      <outline text="Atlanta Business Chronicle" title="Atlanta Business Chronicle" type="rss" htmlUrl="https://bizjournals.com/atlanta/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_atlanta-business-chronicle.xml" />
+      <outline text="Dallas Morning News" title="Dallas Morning News" type="rss" htmlUrl="https://dallasnews.com/business/real-estate/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_dallas-morning-news.xml" />
+      <outline text="Dallas Business Journal" title="Dallas Business Journal" type="rss" htmlUrl="https://bizjournals.com/dallas/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_dallas-business-journal.xml" />
+      <outline text="Houston Chronicle" title="Houston Chronicle" type="rss" htmlUrl="https://houstonchronicle.com/business/real-estate/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_houston-chronicle.xml" />
+      <outline text="Houston Business Journal" title="Houston Business Journal" type="rss" htmlUrl="https://bizjournals.com/houston/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_houston-business-journal.xml" />
+      <outline text="WLRN" title="WLRN" type="rss" htmlUrl="https://wlrn.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_wlrn.xml" />
+      <outline text="South Florida Business Journal" title="South Florida Business Journal" type="rss" htmlUrl="https://bizjournals.com/southflorida/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_south-florida-business-journal.xml" />
+      <outline text="Florida Phoenix" title="Florida Phoenix" type="rss" htmlUrl="https://floridaphoenix.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_florida-phoenix.xml" />
+      <outline text="Arizona Republic" title="Arizona Republic" type="rss" htmlUrl="https://azcentral.com/story/money/real-estate/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_arizona-republic.xml" />
+      <outline text="Phoenix Business Journal" title="Phoenix Business Journal" type="rss" htmlUrl="https://bizjournals.com/phoenix/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_phoenix-business-journal.xml" />
+      <outline text="Arizona Mirror" title="Arizona Mirror" type="rss" htmlUrl="https://azmirror.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_arizona-mirror.xml" />
+      <outline text="Austin American-Statesman" title="Austin American-Statesman" type="rss" htmlUrl="https://statesman.com/business/real-estate/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_austin-american-statesman.xml" />
+      <outline text="Austin Business Journal" title="Austin Business Journal" type="rss" htmlUrl="https://bizjournals.com/austin/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_austin-business-journal.xml" />
+      <outline text="Axios Austin" title="Axios Austin" type="rss" htmlUrl="https://axios.com/local/austin/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_axios-austin.xml" />
+      <outline text="Denverite" title="Denverite" type="rss" htmlUrl="https://denverite.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_denverite.xml" />
+      <outline text="Colorado Sun" title="Colorado Sun" type="rss" htmlUrl="https://coloradosun.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_colorado-sun.xml" />
+      <outline text="BusinessDen" title="BusinessDen" type="rss" htmlUrl="https://businessden.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_businessden.xml" />
+      <outline text="Denver Business Journal" title="Denver Business Journal" type="rss" htmlUrl="https://bizjournals.com/denver/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_denver-business-journal.xml" />
+      <outline text="Crain&#x27;s Chicago Business" title="Crain&#x27;s Chicago Business" type="rss" htmlUrl="https://chicagobusiness.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_crains-chicago-business.xml" />
+      <outline text="Block Club Chicago" title="Block Club Chicago" type="rss" htmlUrl="https://blockclubchicago.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_block-club-chicago.xml" />
+      <outline text="Boston Globe" title="Boston Globe" type="rss" htmlUrl="https://bostonglobe.com/metro/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_boston-globe.xml" />
+      <outline text="Boston Business Journal" title="Boston Business Journal" type="rss" htmlUrl="https://bizjournals.com/boston/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_boston-business-journal.xml" />
+      <outline text="San Francisco Chronicle" title="San Francisco Chronicle" type="rss" htmlUrl="https://sfchronicle.com/realestate/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_sf-chronicle.xml" />
+      <outline text="Mission Local" title="Mission Local" type="rss" htmlUrl="https://missionlocal.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_mission-local.xml" />
+      <outline text="The Oaklandside" title="The Oaklandside" type="rss" htmlUrl="https://oaklandside.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_the-oaklandside.xml" />
+      <outline text="CalMatters" title="CalMatters" type="rss" htmlUrl="https://calmatters.org/housing/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_calmatters-housing.xml" />
+      <outline text="Voice of San Diego" title="Voice of San Diego" type="rss" htmlUrl="https://voiceofsandiego.org/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_voice-of-san-diego.xml" />
+      <outline text="San Diego Union-Tribune" title="San Diego Union-Tribune" type="rss" htmlUrl="https://sandiegouniontribune.com/" xmlUrl="https://noon.homeeconomics.us/feeds/gn_san-diego-union-tribune.xml" />
+    </outline>
   </body>
 </opml>

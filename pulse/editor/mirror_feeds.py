@@ -29,6 +29,14 @@ bot challenge (403, cf-mitigated: challenge) but serves urllib and curl the feed
 answer 403 from everywhere, so CROSSREF_JOURNALS builds cr_<slug>.xml from the Crossref
 API (newest 25 works by publication date, DOI links, abstract as description when
 Crossref carries one). The OPML lists those mirror URLs under the journals' old titles.
+
+2026-12-19 (owner: more regional, think-tank and ideological sources, "no reason you should be hitting blocks; we've
+got IPRoyal"): FETCH_ROUTES names the hosts that plain urllib cannot read. "cffi" fetches with curl_cffi
+(impersonate="chrome") straight from this server; "cffi_proxy" does the same through the IPRoyal proxy on
+127.0.0.1:3128 (one fixed IP, so requests to the same host are spaced PROXY_GAP_S apart). Every other host still
+uses urllib. The OPML keeps the publisher's own feed URL for these feeds: GitHub Actions reads it directly when it
+can and otherwise falls back to this mirror's f_<sha1> copy, so no OPML change is needed per route. More Google
+News searches (GNEWS_SEARCHES) cover publishers with no readable feed.
 """
 from __future__ import annotations
 
@@ -68,6 +76,64 @@ GNEWS_SEARCHES = [
     ("new-york-yimby", "New York YIMBY (via Google News)", "site:newyorkyimby.com when:7d"),
     ("nyu-furman-center", "NYU Furman Center (via Google News)", "site:furmancenter.org when:30d"),
 ]
+
+# 19 Dec 2026 (owner: more regional, think-tank and left/right voices): publishers whose own feed is unreadable
+# (bizjournals, Axios Local, the big dailies, Mercatus, ...) or whose site-wide feed is mostly off-topic and has no
+# housing tag feed. Housing-keyword Google News site searches, newest 7 days; the OPML lists the gn_<slug>.xml
+# mirror under the publication's own name.
+_HOUSING_TERMS = 'housing OR rent OR "real estate" OR zoning OR apartments OR mortgage OR homebuilder OR "home prices"'
+_GN_SITES = [
+    ("aei", "AEI", "aei.org"),
+    ("cato", "Cato Institute", "cato.org"),
+    ("mercatus", "Mercatus Center", "mercatus.org"),
+    ("niskanen", "Niskanen Center", "niskanencenter.org"),
+    ("pacific-legal", "Pacific Legal Foundation", "pacificlegal.org"),
+    ("washington-policy-center", "Washington Policy Center", "washingtonpolicy.org"),
+    ("illinois-policy", "Illinois Policy Institute", "illinoispolicy.org"),
+    ("the-nation", "The Nation", "thenation.com"),
+    ("in-these-times", "In These Times", "inthesetimes.com"),
+    ("american-prospect", "The American Prospect", "prospect.org"),
+    ("jacobin", "Jacobin", "jacobin.com"),
+    ("planetizen", "Planetizen", "planetizen.com"),
+    ("orange-county-register", "Orange County Register", "ocregister.com"),
+    ("publicola", "PubliCola", "publicola.com"),
+    ("the-stranger", "The Stranger", "thestranger.com"),
+    ("puget-sound-business-journal", "Puget Sound Business Journal", "bizjournals.com/seattle"),
+    ("axios-seattle", "Axios Seattle", "axios.com/local/seattle"),
+    ("atlanta-journal-constitution", "Atlanta Journal-Constitution", "ajc.com"),
+    ("saportareport", "SaportaReport", "saportareport.com"),
+    ("atlanta-business-chronicle", "Atlanta Business Chronicle", "bizjournals.com/atlanta"),
+    ("dallas-morning-news", "Dallas Morning News", "dallasnews.com/business/real-estate"),
+    ("dallas-business-journal", "Dallas Business Journal", "bizjournals.com/dallas"),
+    ("houston-chronicle", "Houston Chronicle", "houstonchronicle.com/business/real-estate"),
+    ("houston-business-journal", "Houston Business Journal", "bizjournals.com/houston"),
+    ("wlrn", "WLRN", "wlrn.org"),
+    ("south-florida-business-journal", "South Florida Business Journal", "bizjournals.com/southflorida"),
+    ("florida-phoenix", "Florida Phoenix", "floridaphoenix.com"),
+    ("arizona-republic", "Arizona Republic", "azcentral.com/story/money/real-estate"),
+    ("phoenix-business-journal", "Phoenix Business Journal", "bizjournals.com/phoenix"),
+    ("arizona-mirror", "Arizona Mirror", "azmirror.com"),
+    ("austin-american-statesman", "Austin American-Statesman", "statesman.com/business/real-estate"),
+    ("austin-business-journal", "Austin Business Journal", "bizjournals.com/austin"),
+    ("axios-austin", "Axios Austin", "axios.com/local/austin"),
+    ("denverite", "Denverite", "denverite.com"),
+    ("colorado-sun", "Colorado Sun", "coloradosun.com"),
+    ("businessden", "BusinessDen", "businessden.com"),
+    ("denver-business-journal", "Denver Business Journal", "bizjournals.com/denver"),
+    ("crains-chicago-business", "Crain's Chicago Business", "chicagobusiness.com"),
+    ("block-club-chicago", "Block Club Chicago", "blockclubchicago.org"),
+    ("boston-globe", "Boston Globe", "bostonglobe.com/metro"),
+    ("boston-business-journal", "Boston Business Journal", "bizjournals.com/boston"),
+    ("sf-chronicle", "San Francisco Chronicle", "sfchronicle.com/realestate"),
+    ("mission-local", "Mission Local", "missionlocal.org"),
+    ("the-oaklandside", "The Oaklandside", "oaklandside.org"),
+    ("calmatters-housing", "CalMatters", "calmatters.org/housing"),
+    ("voice-of-san-diego", "Voice of San Diego", "voiceofsandiego.org"),
+    ("san-diego-union-tribune", "San Diego Union-Tribune", "sandiegouniontribune.com"),
+]
+_GN_SLOW = {"mercatus", "axios-seattle", "arizona-mirror"}   # publish a housing item every few weeks: 30-day window
+GNEWS_SEARCHES += [(slug, title, f"site:{site} ({_HOUSING_TERMS}) when:{'30d' if slug in _GN_SLOW else '7d'}")
+                   for slug, title, site in _GN_SITES]
 GNEWS_MAX = 25
 
 # (file slug, feed title, ISSN). Feed title must match the OPML entry: run_pipeline.py's
@@ -98,6 +164,45 @@ SITEMAP_SITES = [
 ]
 SITEMAP_MAX = 25
 BROWSER_MAX_NEW = 8
+
+# host (matches the host and its subdomains) -> route, for feeds that answer plain urllib with 403 or a bot challenge.
+FETCH_ROUTES = {
+    # curl_cffi from this server (urllib gets 403 or a bot page; a Chrome TLS fingerprint passes)
+    "feeds.mcclatchy.com": "cffi", "urbanland.uli.org": "cffi", "pioneerinstitute.org": "cffi",
+    # curl_cffi through the IPRoyal proxy (blocked from this server's own address)
+    "seattletimes.com": "cffi_proxy", "windermere.com": "cffi_proxy",
+    "candysdirt.com": "cffi_proxy",
+}
+PROXY_URL = "http://127.0.0.1:3128"
+PROXY_GAP_S = 3.0   # minimum seconds between two requests to the same routed host (the proxy is one fixed IP)
+_routed_last: dict[str, float] = {}
+
+
+def _route_for(url: str) -> str | None:
+    host = (urlsplit(url).hostname or "").lower()
+    for h, route in FETCH_ROUTES.items():
+        if host == h or host.endswith("." + h):
+            return route
+    return None
+
+
+def fetch_feed(url: str, headers: dict) -> tuple[int, bytes]:
+    """(status, body). urllib by default (raises on HTTP errors); curl_cffi for hosts in FETCH_ROUTES."""
+    route = _route_for(url)
+    if route is None:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=25) as r:
+            return r.status, r.read()
+    from curl_cffi import requests as cffi_requests
+    host = (urlsplit(url).hostname or "").lower()
+    wait = PROXY_GAP_S - (time.time() - _routed_last.get(host, 0.0))
+    if wait > 0:
+        time.sleep(wait)
+    _routed_last[host] = time.time()
+    proxies = {"http": PROXY_URL, "https": PROXY_URL} if route == "cffi_proxy" else None
+    r = cffi_requests.get(url, impersonate="chrome", timeout=30, proxies=proxies)
+    _routed_last[host] = time.time()
+    return r.status_code, r.content
+
 
 FEEDS_DIR = Path(os.environ.get("NOON_FEEDS_DIR", "/home/aziz/work/noon/feeds"))
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -371,8 +476,7 @@ def main() -> int:
         for name, url, slug in targets:
             now = datetime.now(timezone.utc).isoformat()
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=25) as r:
-                    status, body = r.status, r.read()
+                status, body = fetch_feed(url, headers)
                 head = body[:4000]
                 looks_like_feed = status == 200 and len(body) > 100 and (b"<rss" in head or b"<feed" in head or b"<rdf:RDF" in head)
                 if not looks_like_feed:

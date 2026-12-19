@@ -186,6 +186,17 @@ COMPETITOR_SUBSTACKS = [
     ("Dwarkesh Patel", "https://www.dwarkesh.com/feed"),
     ("Jack Clark - Import AI", "https://importai.substack.com/feed"),
     ("Hugh Clarke - A Thread of Order", "https://hughclarke.substack.com/feed"),
+    # 19 Dec 2026 (owner: more regional coverage): regional and housing-policy newsletters vetted in 2026_12_19_NoonOddsEnds
+    ("UCLA Housing Voice", "https://uclahousingvoice.substack.com/feed"),
+    ("Contrarian Boston", "https://scottvanvoorhis.substack.com/feed"),
+    ("DFW Housing Weekly", "https://dfwhousingweekly.substack.com/feed"),
+    ("Phoenix Housing Weekly", "https://phoenixhousingweekly.substack.com/feed"),
+    ("SoCal Housing Weekly", "https://socalweekly.substack.com/feed"),
+    ("Miami Condo Market Intelligence", "https://peterzalewski.substack.com/feed"),
+    ("Wit & Wendy", "https://wendyhooperross.substack.com/feed"),
+    ("Westside Realty Advisors", "https://westsiderealtymarketnews.substack.com/feed"),
+    ("The Real Signal", "https://therealsignal.substack.com/feed"),
+    ("Future of Where", "https://futureofwhere.substack.com/feed"),
 ]
 
 # ── Bluesky configuration ────────────────────────────────────────────────────
