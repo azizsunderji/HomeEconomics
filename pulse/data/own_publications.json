@@ -1,7 +1,120 @@
 {
- "generated_at": "2026-12-13T09:00:50+00:00",
+ "generated_at": "2026-12-20T09:01:03+00:00",
  "note": "Owner's own publications for callbacks (pulse/editor/own_publications.py). Charts are hosted on noon.homeeconomics.us.",
  "posts": [
+  {
+   "slug": "would-smaller-lots-bring-back-the",
+   "url": "https://homeeconomics.substack.com/p/would-smaller-lots-bring-back-the",
+   "title": "Would smaller lots bring back the starter home?",
+   "date": "2026-12-16",
+   "audience": "free",
+   "summary": "The post asks whether reducing minimum lot size regulations could address the housing shortage by enabling more starter homes. Research shows 90% of municipalities impose minimum lot sizes that push developers toward larger, expensive homes. While Houston's reduction from 5,000 to 1,400 square feet correlates with 80,000 small lots developed by 2023, the author questions whether this causal relationship would hold elsewhere without Houston's unique conditions.",
+   "text": "The American Enterprise Institute thinks smaller lot sizes are one lever for addressing the nation’s housing crisis. I interviewed Tobias Peter, a senior fellow and codirector of the Housing Center at the AEI.\n\nHis new report with Ed Pinto argues that minimum lot sizes, which about 90% of municipalities impose, are what stop builders from making more starter homes—homes priced at no more than four times the local median income. Their Starter Home Policy Explorer is free, and lets you change the assumptions and see the result for any state.\n\nMy take:\n\nI wonder how much minimum lot size regulation is responsible for the housing crisis, and by extension, the impact of removing these regulations.\n\nThe AEI’s research is not causal (“large minimum lot sizes force developers to build mansions”) but associative (“in places where lots are large, homes are large and expensive”). I doubt Scarsdale, NY is expensive because its lots are big.\n\nTobias fairly responds that the causal evidence is in case studies: Houston cut its minimum lot from 5,000 square feet to 1,400 in 1998; Nolan Gray and Adam Millsap count 25,269 small lots developed there by 2016; Emily Hamilton puts the total near 80,000 by 2023. (Jaehee Song has a new way to measure these minimums from the housing stock itself.)\n\nBut Houston has no conventional zoning and was growing fast, Gray and Millsap say their analysis “is not meant to identify causality,” and, as Tobias says, not every builder moved to smaller lots. How many",
+   "charts": []
+  },
+  {
+   "slug": "its-the-worst-time-in-history-to",
+   "url": "https://homeeconomics.substack.com/p/its-the-worst-time-in-history-to",
+   "title": "It’s the Worst Time in History to be a Real Estate Agent",
+   "date": "2026-12-15",
+   "audience": "paid",
+   "summary": "The post asks whether it's genuinely the worst time for real estate agents in history. Data shows home sales are at their lowest since 1995, but sales per agent have hit a historic low dating back to 1975. Agents are leaving the industry, with real estate employment down 3% since 2019, while the mortgage-to-income ratio sits at 26.4% versus the historical norm of 21.5%—expected to normalize by late 2029.",
+   "text": "It’s an absurdly difficult time to be a real estate agent. Home sales haven’t been this low since 1995. But a simple comparison of sales over time doesn’t tell the whole story: the number of agents in the industry matters too, since the commission pool is divided among them. On a sales per agent measure, it’s the worst it’s been—ever—in data going back to 1975.\n\nThe rest of this article analyzes the change in agents and sales by city, compares the change in employment for real estate agents to other sectors of the self-employed labor market, and offers some views about when things might improve. It is for premium subscribers only.\n\nAgents are leaving the industry, and in proportion to the depth of the housing slump in their region. The chart below shows the change in agents against the change in sales, from 2019 to 2024 (the latest data at the city level). Home sales in San Diego have dropped more than anywhere else, and that city has seen one of the sharpest exoduses of agents.\n\nAnother way we can see just how bad it is for agents is to look at employment in the profession versus other segments of the economy. Because most agents are self-employed, the relevant comparison is against other pockets of the self-employed labor market.\n\nAmong this universe, real estate agents—having 3% fewer workers in 2024 than in 2019—has been one of the very weakest. Appraisers also fared poorly. “Other real estate services”—which includes escrow agencies, listing services, and real estate con",
+   "charts": [
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/its-the-worst-time-in-history-to/1.png",
+     "caption": "More realtors are chasing fewer sales as productivity per agent declines.",
+     "context": "It’s an absurdly difficult time to be a real estate agent. Home sales haven’t been this low since 1995. But a simple comparison of sales over time doesn’t tell the whole story: the number of agents in the industry matters too, since the com",
+     "chart_kind": "time-series",
+     "last_period": "2026-11",
+     "last_period_date": "2026-11-30",
+     "update_frequency": "monthly",
+     "sources": [
+      "National Association of Realtors",
+      "HUD"
+     ],
+     "description": "Connected scatter of NAR membership versus existing-home sales, 1975 to 2026, showing sales per agent falling to 2.8 as agents stay numerous.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/its-the-worst-time-in-history-to/2.png",
+     "caption": "Agents leave slumping markets: change in agents, 2019 to 2024",
+     "context": "Agents are leaving the industry, and in proportion to the depth of the housing slump in their region. The chart below shows the change in agents against the change in sales, from 2019 to 2024 (the latest data at the city level). Home sales ",
+     "chart_kind": "static",
+     "last_period": "2024",
+     "last_period_date": "2024-12-31",
+     "update_frequency": "annual",
+     "sources": [
+      "Census Bureau Nonemployer Statistics",
+      "Redfin"
+     ],
+     "description": "Scatter plot of US metros comparing percent change in real estate agents against percent change in home sales, 2019 to 2024, with bubble size showing 2024 agent counts.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/its-the-worst-time-in-history-to/3.png",
+     "caption": "Agent numbers fell while most trades grew, 2019 to 2024",
+     "context": "Among this universe, real estate agents—having 3% fewer workers in 2024 than in 2019—has been one of the very weakest. Appraisers also fared poorly. “Other real estate services”—which includes escrow agencies, listing services, and real est",
+     "chart_kind": "time-series",
+     "last_period": "2024",
+     "last_period_date": "2024-12-31",
+     "update_frequency": "annual",
+     "sources": [
+      "Census Bureau Nonemployer Statistics"
+     ],
+     "description": "Bubble chart of percent change in self-employed counts by industry across 84 metros, 2019 to 2024, highlighting real estate agents, appraisers, and property managers.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/its-the-worst-time-in-history-to/4.png",
+     "caption": "The housing hangover has cleared: US housing transaction volume against 2012-2019 trend.",
+     "context": "When might things improve? One headwind has already faded. Buyers pulled a large amount of activity forward during the pandemic: by September 2022, cumulative transaction volume was running $1.0 trillion above its 2012–2019 trend. That exce",
+     "chart_kind": "time-series",
+     "last_period": "2026-10",
+     "last_period_date": "2026-10-31",
+     "update_frequency": "monthly",
+     "sources": [
+      "Zillow"
+     ],
+     "description": "Monthly US housing transaction volume versus its 2012–2019 linear trend, plus cumulative deviation from trend, showing the pandemic surge and later shortfall.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    },
+    {
+     "hosted_url": "https://noon.homeeconomics.us/images/own/its-the-worst-time-in-history-to/5.png",
+     "caption": "Housing costs could normalize by late 2029, showing mortgage payment trends and home sales forecasts.",
+     "context": "For agents, the bottom line is that if you can hold on a couple more years, there is light at the end of the tunnel.",
+     "chart_kind": "time-series",
+     "last_period": "2026-11",
+     "last_period_date": "2026-11-30",
+     "update_frequency": "monthly",
+     "sources": [
+      "Zillow",
+      "FHFA",
+      "Freddie Mac",
+      "Census",
+      "CBO",
+      "National Association of Realtors"
+     ],
+     "description": "Mortgage payment on a typical home as a share of median household income since 1975, with a forecast to Oct 2029, plus annual existing-home sales.",
+     "current_url": null,
+     "refreshed_at": null,
+     "refresh_status": null,
+     "replica_status": null
+    }
+   ]
+  },
   {
    "slug": "waymos-future-is-in-the-sunbelt",
    "url": "https://homeeconomics.substack.com/p/waymos-future-is-in-the-sunbelt",
@@ -2947,7 +3060,7 @@
      "description": "Small-multiple line charts of employment in construction and real estate sectors, marking the pre-2008 peak (blue) and latest reading (yellow).",
      "current_url": null,
      "refreshed_at": null,
-     "refresh_status": null,
+     "refresh_status": "stale-unrefreshable",
      "replica_status": null
     }
    ]
@@ -9038,8 +9151,8 @@
       "sunderji.substack.com"
      ],
      "description": "Stacked area chart of US outstanding mortgage balances in $ trillions by interest rate bracket, 2013 to late 2022, showing pandemic-era low-rate surge.",
-     "current_url": "https://noon.homeeconomics.us/images/own/mortgage-lock-ins-move-it-and-lose/1_20261125_hd.png",
-     "refreshed_at": "2026-11-25T12:05:49+00:00",
+     "current_url": "https://noon.homeeconomics.us/images/own/mortgage-lock-ins-move-it-and-lose/1_20261215.png",
+     "refreshed_at": "2026-12-15T09:16:13+00:00",
      "refresh_status": "refreshed",
      "replica_status": null
     }
