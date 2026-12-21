@@ -912,13 +912,9 @@
     const anc = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement;
     const inMark = anc.closest('mark');
     // owner, 21 Dec 2026: one highlight per line. Selected words take the highlight and any earlier one in the line
-    // goes. With nothing selected and the cursor inside the highlight, or with exactly the highlighted words selected,
-    // the highlight is removed.
+    // goes, always (a selection is never a removal). Only the cursor inside the highlight with nothing selected
+    // removes it.
     if (inMark && line.contains(inMark) && r.collapsed) { unwrap(inMark); line.normalize(); return true; }
-    const same = Array.from(line.querySelectorAll('mark')).filter(x => r.intersectsNode(x));
-    if (!r.collapsed && same.length === 1 && r.toString().trim() === same[0].textContent.trim()) {
-      unwrap(same[0]); sel.removeAllRanges(); line.normalize(); return true;
-    }
     if (r.collapsed || !r.toString().trim()) return false;
     const frag = r.extractContents();
     frag.querySelectorAll('mark').forEach(m => unwrap(m));
