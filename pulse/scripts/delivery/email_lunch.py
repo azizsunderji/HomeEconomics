@@ -1701,17 +1701,34 @@ def _scan_title(e: dict) -> str:
     return t if len(t) <= 42 else ((e.get("scan") or {}).get("short_title") or t)
 
 
-def _scan_index(listed: list) -> str:
+# Owner, 21 Dec 2026: the index marks premium themes with a pill in a third column, "clean and nice, and sort of Swiss
+# international design": one weight of line, brand blue, small capitals, no fill. The column has a fixed width and the
+# pills are identical, so they line up under one another at the right-hand text margin. The pill is 18 px tall and is
+# pushed down 3.3 px so it is centred on the capitals of the title's first line (17 px text, 24.65 px line). A theme
+# without a pill lets its title run across the pill column, so it does not wrap early on a phone.
+SCAN_PILL = (f'<span style="display:inline-block; font-family:{FONT}; font-size:10px; line-height:16px; font-weight:700; '
+             f'letter-spacing:0.08em; text-transform:uppercase; color:{BLUE}; border:1px solid {BLUE}; '
+             f'border-radius:9px; padding:0 8px; white-space:nowrap;">Premium</span>')
+SCAN_PILL_COL = 84                  # pill column width; the pill is right-aligned in it
+
+
+def _scan_index(listed: list, premium_ids: set | None = None) -> str:
+    premium_ids = premium_ids or set()
     rows = "".join(
         f'<tr><td style="font-family:{FONT}; font-size:17px; line-height:1.45; font-weight:400; color:{INK}; '
         f'padding:0 12px 8px 0; vertical-align:top; white-space:nowrap;">{e.get("rank") if isinstance(e.get("rank"), int) else i}</td>'
-        f'<td style="font-family:{FONT}; font-size:17px; line-height:1.45; padding:0 0 8px 0;">'
+        f'<td{"" if id(e) in premium_ids or not premium_ids else ' colspan="2"'} style="font-family:{FONT}; font-size:17px; '
+        f'line-height:1.45; padding:0 0 8px 0; vertical-align:top;">'
         f'<a href="#t{e.get("rank") if isinstance(e.get("rank"), int) else i}" style="color:{INK}; text-decoration:none;">'
-        f'{_esc(_scan_title(e))}</a></td></tr>' for i, e in enumerate(listed, start=1))
+        f'{_esc(_scan_title(e))}</a></td>'
+        + (f'<td class="scpill" width="{SCAN_PILL_COL}" align="right" valign="top" style="width:{SCAN_PILL_COL}px; '
+           f'min-width:{SCAN_PILL_COL}px; padding:3.3px 0 0 0; vertical-align:top; text-align:right; font-size:0; line-height:0;">'
+           f'{SCAN_PILL}</td>' if id(e) in premium_ids else "")
+        + '</tr>' for i, e in enumerate(listed, start=1))
     return (f'<div style="border-top:1px solid {SCAN_RULE}; height:0; line-height:0; font-size:0; '
             f'margin:{SCAN_GAP}px 0 {SCAN_GAP}px 0;">&nbsp;</div>'
             f'<div style="font-family:{FONT}; font-size:17px; font-weight:700; color:{INK}; margin:0 0 10px 0;">'
-            f'Today&rsquo;s themes</div><table cellpadding="0" cellspacing="0">{rows}</table>\n')
+            f'Today&rsquo;s themes</div><table width="100%" cellpadding="0" cellspacing="0" style="width:100%;">{rows}</table>\n')
 
 
 def _scan_plain(md: str) -> str:
@@ -1989,7 +2006,8 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
         # no heading, no bold, no colour, no italics (owner's rule).
         parts.append(_standfirst_html(intro, body_text))
     if scannable:
-        parts.append(_scan_index(entries if (walled and LOCKED_INLINE) else shown))
+        parts.append(_scan_index(entries if (walled and LOCKED_INLINE) else shown,
+                                 {id(w) for w in _split_entries(entries, "free")[1]}))
     if banner_html and not briefing.get("_web_no_banner"):  # the web pages carry their own sign-up box
         parts.append(_spacer(32))
         parts.append(banner_html)
