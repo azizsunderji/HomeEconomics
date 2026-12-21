@@ -98,7 +98,7 @@ def scanner_emails(ev) -> set[str]:
         if r["type"] != "email.clicked":
             continue
         e = r["email"]
-        if SCANNER_UA.search(r["user_agent"] or ""):
+        if SCANNER_UA.search(r["user_agent"] or "") or clicks.is_trap(r["link"]):   # trap: hidden link, 21 Dec 2026
             flagged.add(e)
         links[e].add(r["link"])
         if e in delivered and _ts(r["created_at"]) - delivered[e] <= SCANNER_FAST_SECS:

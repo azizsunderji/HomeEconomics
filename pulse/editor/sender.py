@@ -83,7 +83,7 @@ def send_test(draft: dict, tier: str, to: str | None = None) -> bool:
     except Exception as e:  # noqa: BLE001
         logger.warning(f"test send: no unsubscribe link ({e})")
         unsub = None
-    html = render.with_footer(html, unsub)
+    html = render.with_trap(render.with_footer(html, unsub))   # scanner trap, as in the real send (21 Dec 2026)
     subject = f"[TEST – {tier.upper()}] {render.subject(draft['date'])}"
     ok = _post_resend(_api_key(), "https://api.resend.com/emails",
                       {"from": render.EMAIL_FROM, "to": [to], "subject": subject, "html": html,
@@ -129,8 +129,8 @@ def _build_messages(draft: dict, subscribers: list[dict]) -> tuple[list[dict], i
         if sub.get("user_id") and not unsub_url:
             logger.warning(f"no unsubscribe URL for user {sub['user_id']} (PULSE_UNSUB_SECRET missing?)")
         msg = {"from": render.EMAIL_FROM, "to": [sub["email"]], "subject": subject, "reply_to": REPLY_TO,
-               "html": render.with_footer(premium_html if premium else free_html, unsub_url,
-                                          share_token=_share_token(sub, premium_html if premium else free_html)),
+               "html": render.with_trap(render.with_footer(premium_html if premium else free_html, unsub_url,
+                                          share_token=_share_token(sub, premium_html if premium else free_html))),
                # tags come back on every Resend webhook event, so clicks.db can group by edition and tier
                "tags": [{"name": "edition", "value": draft["date"]},
                         {"name": "tier", "value": "premium" if premium else "free"}]}

@@ -129,6 +129,21 @@ def with_footer(html: str, unsub_url: str | None, share_token: str | None = None
     return html[:idx] + footer + html[idx:] if idx != -1 else html + footer
 
 
+def with_trap(html: str) -> str:
+    """Adds the hidden scanner-trap link (clicks.TRAP_URL) at the very end of the body. Applied only to emails that
+    are sent (sender.py), never to previews, web pages or PDFs. One link, own domain, no text, hidden from sight, from
+    keyboard focus and from screen readers. It is at the end, not the top, because Resend builds the plain-text part
+    from the HTML and prints the link's address there: at the top it became the first line of the text version."""
+    import re as _re
+    import clicks
+    tag = ('<div aria-hidden="true" style="display:none; max-height:0; max-width:0; overflow:hidden; font-size:0; '
+           'line-height:0; mso-hide:all;">'
+           f'<a href="{clicks.TRAP_URL}" tabindex="-1" aria-hidden="true" style="display:none; font-size:0; '
+           'line-height:0; color:transparent; text-decoration:none; mso-hide:all;"></a></div>')
+    i = html.lower().rfind("</body>")
+    return html[:i] + tag + html[i:] if i != -1 else html + tag
+
+
 def date_label(date: str) -> str:
     """'2026-09-03' -> 'Thursday, September 3, 2026'."""
     return datetime.strptime(date[:10], "%Y-%m-%d").strftime("%A, %B %-d, %Y")

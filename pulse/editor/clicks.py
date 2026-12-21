@@ -29,6 +29,20 @@ ET = ZoneInfo("America/New_York")
 # A click on any of these is a free reader hitting the upgrade wall (variants.UPGRADE_WALL_URL and the portal's newer path).
 WALL_MARKERS = ("homeeconomics.us/pulse/upgrade", "homeeconomics.us/noon/upgrade")
 
+# Scanner trap (owner, 21 Dec 2026): every Noon email carries one hidden link to TRAP_URL that no person can see or
+# reach (render.with_trap). Corporate mail-security scanners open every link, so a click on it marks that recipient's
+# clicks in that edition as a scanner's. Resend reports the original link in the click event, so the marker is enough to
+# recognise it. The view scanner_editions lists one row per (email, edition) with a trap click; trap clicks are never
+# engagement (click_report.scanner_emails flags the address, which removes all of its clicks from the report and from
+# the courtesy email).
+TRAP_URL = "https://homeeconomics.us/noon?ref=hn0"
+TRAP_MARKER = "ref=hn0"
+
+
+def is_trap(link) -> bool:
+    return TRAP_MARKER in (link or "")
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
   svix_id     TEXT PRIMARY KEY,
@@ -58,6 +72,10 @@ CREATE TABLE IF NOT EXISTS suppressed (   -- addresses no longer mailed after re
   reason        TEXT,
   restored_at   TEXT
 );
+CREATE VIEW IF NOT EXISTS scanner_editions AS   -- recipients whose mail scanner clicked the hidden trap link
+  SELECT email, edition, MIN(created_at) AS first_trap_at, COUNT(*) AS trap_clicks
+  FROM events WHERE type = 'email.clicked' AND link LIKE '%ref=hn0%'
+  GROUP BY email, edition;
 """
 
 
