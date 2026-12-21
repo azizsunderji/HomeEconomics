@@ -1695,10 +1695,15 @@ def _scan_first_sentence(text: str) -> str:
     return first if first.count("==") % 2 == 0 else first.replace("==", "")
 
 
+SCAN_TITLE_MAX = 28                 # characters; longer theme titles are replaced by the drafted short title
+
+
 def _scan_title(e: dict) -> str:
-    """The theme's own title when it is already short (the owner edits titles in the editor), else the drafted one."""
+    """The theme's own title when it is already short (the owner edits titles in the editor), else the drafted one.
+    Owner, 21 Dec 2026: four to six words, on one line in the index even beside the Premium pill at phone width; that
+    is about 28 characters (was 42; a 30-character title with wide capitals wrapped beside the pill)."""
     t = _cap_title(e.get("title") or "")
-    return t if len(t) <= 42 else ((e.get("scan") or {}).get("short_title") or t)
+    return t if len(t) <= SCAN_TITLE_MAX else ((e.get("scan") or {}).get("short_title") or t)
 
 
 # Owner, 21 Dec 2026: the index marks premium themes with a pill in a third column, "clean and nice, and sort of Swiss

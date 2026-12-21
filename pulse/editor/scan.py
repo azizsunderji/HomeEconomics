@@ -1,7 +1,7 @@
 """Scannable layout (owner, 18 Dec 2026, locked after ten prototype rounds; spec in the OVH memory
 noon-scannable-design-locked and OVH/2026_12_18_NoonScannable): per-theme summary fields drafted by Claude from the
 theme's own text, stored on the entry as entry["scan"]:
-  short_title     one line (about 30 characters at most)
+  short_title     one line (four to six words, 28 characters at most)
   what_happened   one or two sentences
   why_it_matters  one or two sentences
   my_take         the owner's view as stated in the theme (first person); if none is stated, what to watch
@@ -25,8 +25,9 @@ Sunderji. Use ONLY facts stated in the theme text; never add numbers, names or c
 Voice: plain English, complete sentences, no metaphors, no flourish, no hype words, never "isn't just X, it's Y", never
 "we" and never "Sunderji". The author's own views are in first person ("I think", "I disagree"). Closed em dashes.
 Return JSON only, with keys:
- short_title: the theme's headline in at most 30 characters (count them), sentence case, no colon, no full stop,
-   keeping the main fact or claim and not overstating it; if the given title already fits, return it unchanged
+ short_title: the theme's headline in four to six words and at most 28 characters (count them), sentence case, no
+   colon, no full stop, keeping the main fact or claim and not overstating it; drop articles and filler words before
+   resorting to an abbreviation; if the given title already fits, return it unchanged
  what_happened: at most 30 words: the news
  why_it_matters: at most 30 words: why a housing reader should care, from the text
  my_take: at most 40 words, first person: the author's own view as written in the text (paragraphs in first person,
