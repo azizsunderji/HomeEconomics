@@ -911,11 +911,23 @@
     if (!line.contains(r.commonAncestorContainer)) return false;
     const anc = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement;
     const inMark = anc.closest('mark');
-    if (inMark && line.contains(inMark)) { unwrap(inMark); line.normalize(); return true; }
-    if (r.collapsed) return false;
+    // owner, 21 Dec 2026: one highlight per line. Selected words take the highlight and any earlier one in the line
+    // goes. With nothing selected and the cursor inside the highlight, or with exactly the highlighted words selected,
+    // the highlight is removed.
+    if (inMark && line.contains(inMark) && r.collapsed) { unwrap(inMark); line.normalize(); return true; }
+    const same = Array.from(line.querySelectorAll('mark')).filter(x => r.intersectsNode(x));
+    if (!r.collapsed && same.length === 1 && r.toString().trim() === same[0].textContent.trim()) {
+      unwrap(same[0]); sel.removeAllRanges(); line.normalize(); return true;
+    }
+    if (r.collapsed || !r.toString().trim()) return false;
     const frag = r.extractContents();
     frag.querySelectorAll('mark').forEach(m => unwrap(m));
-    const m = document.createElement('mark'); m.appendChild(frag); r.insertNode(m);
+    const m = document.createElement('mark'); m.dataset.fresh = '1'; m.appendChild(frag); r.insertNode(m);
+    Array.from(line.querySelectorAll('mark')).forEach(x => { if (x !== m && !x.contains(m)) unwrap(x); });
+    // a selection made inside the old highlight leaves the new mark nested in it: lift it out
+    let p = m.parentElement.closest('mark');
+    while (p && line.contains(p)) { unwrap(p); p = m.parentElement.closest('mark'); }
+    delete m.dataset.fresh;
     sel.removeAllRanges(); line.normalize(); return true;
   }
   function renderScan(i) {
