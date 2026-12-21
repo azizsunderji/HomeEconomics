@@ -1717,15 +1717,21 @@ SCAN_PILL = (f'<span style="display:inline-block; font-family:{FONT}; font-size:
 SCAN_PILL_COL = 84                  # pill column width; the pill is right-aligned in it
 
 
-def _scan_index(listed: list, premium_ids: set | None = None) -> str:
+def _scan_index(listed: list, premium_ids: set | None = None, link: bool = False) -> str:
+    """link: in-page links from each title to its theme. Only for the web pages: most mail apps do not follow them,
+    so in the email a linked title looked clickable and went nowhere (owner, 21 Dec 2026)."""
     premium_ids = premium_ids or set()
+
+    def title(e, i):
+        t = _esc(_scan_title(e))
+        n = e.get("rank") if isinstance(e.get("rank"), int) else i
+        return f'<a href="#t{n}" style="color:{INK}; text-decoration:none;">{t}</a>' if link else f'<span class="sctitle">{t}</span>'
     rows = "".join(
         f'<tr><td style="font-family:{FONT}; font-size:17px; line-height:1.45; font-weight:400; color:{INK}; '
         f'padding:0 12px 8px 0; vertical-align:top; white-space:nowrap;">{e.get("rank") if isinstance(e.get("rank"), int) else i}</td>'
         f'<td{"" if id(e) in premium_ids or not premium_ids else ' colspan="2"'} style="font-family:{FONT}; font-size:17px; '
-        f'line-height:1.45; padding:0 0 8px 0; vertical-align:top;">'
-        f'<a href="#t{e.get("rank") if isinstance(e.get("rank"), int) else i}" style="color:{INK}; text-decoration:none;">'
-        f'{_esc(_scan_title(e))}</a></td>'
+        f'line-height:1.45; padding:0 0 8px 0; vertical-align:top; color:{INK};">'
+        f'{title(e, i)}</td>'
         + (f'<td class="scpill" width="{SCAN_PILL_COL}" align="right" valign="top" style="width:{SCAN_PILL_COL}px; '
            f'min-width:{SCAN_PILL_COL}px; padding:3.3px 0 0 0; vertical-align:top; text-align:right; font-size:0; line-height:0;">'
            f'{SCAN_PILL}</td>' if id(e) in premium_ids else "")
@@ -2018,7 +2024,8 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
         parts.append(_standfirst_html(intro, body_text))
     if scannable:
         parts.append(_scan_index(entries if (walled and LOCKED_INLINE) else shown,
-                                 {id(w) for w in _split_entries(entries, "free")[1]}))
+                                 {id(w) for w in _split_entries(entries, "free")[1]},
+                                 link=bool(briefing.get("_web_no_banner"))))
     if banner_html and not briefing.get("_web_no_banner"):  # the web pages carry their own sign-up box
         parts.append(_spacer(32))
         parts.append(banner_html)
