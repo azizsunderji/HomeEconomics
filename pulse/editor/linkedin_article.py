@@ -553,7 +553,7 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
         if not m:
             raise RuntimeError(f"editor never produced a draft id (url {check['url']})")
         edit = f"https://www.linkedin.com/article/edit/{m.group(1)}/"
-        state[date] = {"edit_url": edit, "title": art.title}
+        state.setdefault(date, {}).update({"edit_url": edit, "title": art.title})   # keeps the day's attempt count
         STATE_PATH.write_text(json.dumps(state, indent=1))
         check["edit_url"], check["cover"] = edit, cover
         if shots:
@@ -650,6 +650,9 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+MAX_ATTEMPTS = 3
+
+
 def _publish_cli(date: str, force: bool) -> int:
     import drafts
     state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
@@ -663,6 +666,12 @@ def _publish_cli(date: str, force: bool) -> int:
     if row["status"] != "sent" and not force:
         print(f"{date}: Noon edition status is {row['status']!r}, not sent; not publishing to LinkedIn")
         return 0
+    # at most MAX_ATTEMPTS a day and one alert email, sent only when the step gives up (21 Dec 2026: the first attempt
+    # timed out on a file upload and emailed; the retry three minutes later published)
+    tries = int(state.get(date, {}).get("attempts", 0))
+    if tries >= MAX_ATTEMPTS and not force:
+        print(f"{date}: LinkedIn step failed {tries} times today; not retrying without --force")
+        return 0
     try:
         briefing = load_briefing(date)
         art = build_article(briefing)
@@ -675,13 +684,25 @@ def _publish_cli(date: str, force: bool) -> int:
         print(json.dumps({"draft": {k: res[k] for k in ("imgs", "links", "status") if k in res}, **state[date]}, indent=1))
         return 0
     except Exception as e:  # noqa: BLE001
+        tries += 1
         try:
-            import sender
-            sender.send_alert(f"LinkedIn issue not published for {date}",
-                              f"The LinkedIn newsletter step failed: {e}. The draft may be half-built; nothing was "
-                              f"published unless LinkedIn shows the issue. Log: ~/work/noon/logs/linkedin.log")
+            from datetime import datetime, timezone
+            st = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
+            st.setdefault(date, {}).update({"attempts": tries, "failed_at": datetime.now(timezone.utc).isoformat(),
+                                            "error": f"{type(e).__name__}: {e}"[:300]})
+            STATE_PATH.write_text(json.dumps(st, indent=1))
         except Exception:  # noqa: BLE001
             pass
+        print(f"{date}: LinkedIn step failed (attempt {tries} of {MAX_ATTEMPTS}): {type(e).__name__}: {e}")
+        if tries >= MAX_ATTEMPTS:
+            try:
+                import sender
+                sender.send_alert(f"LinkedIn issue not published for {date}",
+                                  f"The LinkedIn newsletter step failed {tries} times and has stopped trying for today. "
+                                  f"Last error: {type(e).__name__}: {e}. The draft may be half-built; nothing was "
+                                  f"published unless LinkedIn shows the issue. Log: ~/work/noon/logs/linkedin.log")
+            except Exception:  # noqa: BLE001
+                pass
         raise
 
 

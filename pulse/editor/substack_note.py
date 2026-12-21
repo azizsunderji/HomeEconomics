@@ -87,6 +87,50 @@ def _load(date: str) -> tuple[dict, dict]:
     return row, (json.loads(j) if isinstance(j, str) else j)
 
 
+MAX_ATTEMPTS = 3
+CDP = "http://127.0.0.1:9223"
+
+
+def _close_hung_automation_tabs() -> list[str]:
+    """Playwright (the AutoPost engine) attaches to every tab of the server Chrome and waits for each one, so a single
+    tab with a hung renderer makes the connect time out (21 Dec 2026: a LinkedIn page left by a research script).
+    Close the tabs that do not answer AND were opened by automation (their history starts at about:blank). A tab the
+    owner opened by hand is never closed."""
+    import websocket
+    closed = []
+
+    def call(ws, i, method, params=None):
+        ws.send(json.dumps({"id": i, "method": method, "params": params or {}}))
+        while True:
+            m = json.loads(ws.recv())
+            if m.get("id") == i:
+                return m
+
+    for t in json.loads(urllib.request.urlopen(f"{CDP}/json", timeout=10).read()):
+        if t.get("type") != "page" or not t.get("webSocketDebuggerUrl"):
+            continue
+        ws = None
+        try:
+            ws = websocket.create_connection(t["webSocketDebuggerUrl"], timeout=8, suppress_origin=True)
+            try:
+                call(ws, 1, "Runtime.evaluate", {"expression": "1", "returnByValue": True})
+                continue                                        # the tab answers
+            except Exception:  # noqa: BLE001
+                pass
+            hist = call(ws, 2, "Page.getNavigationHistory").get("result", {}).get("entries") or []
+            if hist and hist[0].get("url") == "about:blank":
+                urllib.request.urlopen(f"{CDP}/json/close/{t['id']}", timeout=10).read()
+                closed.append(t.get("url", "")[:120])
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            try:
+                ws and ws.close()
+            except Exception:  # noqa: BLE001
+                pass
+    return closed
+
+
 def publish(date: str, force: bool = False) -> int:
     row, briefing = _load(date)
     if not row:
@@ -99,17 +143,38 @@ def publish(date: str, force: bool = False) -> int:
     if state.get(date, {}).get("posted_at"):
         print(f"{date}: Substack Note already posted at {state[date]['posted_at']}")
         return 0
+    # at most MAX_ATTEMPTS a day and one alert email, sent only when the step gives up (21 Dec 2026: a failure used to
+    # repeat every 3 minutes all afternoon, each with an email)
+    tries = int(state.get(date, {}).get("attempts", 0))
+    if tries >= MAX_ATTEMPTS and not force:
+        print(f"{date}: Substack Note failed {tries} times today; not retrying without --force")
+        return 0
     note = build(briefing)
+    try:
+        closed = _close_hung_automation_tabs()
+        if closed:
+            print(f"{date}: closed hung automation tabs before posting: {closed}")
+    except Exception as e:  # noqa: BLE001
+        print(f"{date}: tab check skipped: {e}")
     sys.path.insert(0, str(AUTOPOST))
     import autopost_engine as E
-    r = E.post_all(_local_image(note["image_url"], date), note["text"], "marketing", ["substack"], alt=note["alt"])["substack"]
+    try:
+        r = E.post_all(_local_image(note["image_url"], date), note["text"], "marketing", ["substack"], alt=note["alt"])["substack"]
+    except Exception as e:  # noqa: BLE001
+        r = {"ok": False, "error": f"{type(e).__name__}: {e}"}
     if not r.get("ok"):
-        try:
-            import sender
-            sender.send_alert(f"Substack Note FAILED for {date}", json.dumps(r)[:1500])
-        except Exception:  # noqa: BLE001
-            pass
-        print(f"{date}: Substack Note failed: {r}")
+        tries += 1
+        state[date] = {"attempts": tries, "failed_at": datetime.now(timezone.utc).isoformat(), "error": str(r.get("error"))[:300]}
+        STATE.write_text(json.dumps(state, indent=1))
+        if tries >= MAX_ATTEMPTS:
+            try:
+                import sender
+                sender.send_alert(f"Substack Note not posted for {date}",
+                                  f"The Substack Note step failed {tries} times and has stopped trying for today. "
+                                  f"Last error: {str(r.get('error'))[:900]}\nLog: ~/work/noon/logs/substack_note.log")
+            except Exception:  # noqa: BLE001
+                pass
+        print(f"{date}: Substack Note failed (attempt {tries} of {MAX_ATTEMPTS}): {r}")
         return 1
     state[date] = {"posted_at": datetime.now(timezone.utc).isoformat(), "url": r.get("url"), "text": note["text"]}
     STATE.write_text(json.dumps(state, indent=1))

@@ -50,11 +50,29 @@ from linkedin_article import (  # noqa: E402
 
 STATE_PATH = Path(os.environ.get("NOON_LOG_DIR", str(Path.home() / "work" / "noon" / "logs"))).parent / "x_drafts.json"
 ARTICLES_URL = "https://x.com/compose/articles"
-ED = "document.querySelector('[data-testid=composer]')"
-PASTE = PASTE_JS.replace(".ProseMirror", "[data-testid=composer]")
+# New editor (16 Dec 2026): a Lexical editor. Parts carry data-article-part = cover | title | body.
+ED = "document.querySelector('[data-article-part=body]')"
+TITLE = "document.querySelector('textarea[data-article-part=title]')"
+PASTE = """(html) => {
+  const ed = %s;
+  ed.focus();
+  const dt = new DataTransfer();
+  dt.setData('text/html', html);
+  dt.setData('text/plain', html.replace(/<[^>]+>/g, ' '));
+  ed.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+  return ed.innerHTML.length;
+}""" % ED
+
+# X serves the old Draft.js editor on some days and this one on others (18 and 21 Dec 2026 were the old one).
+_LEGACY_JS = "!!document.querySelector('[data-testid=composer]') && !document.querySelector('[data-article-part=body]')"
+
+
+class LegacyEditor(RuntimeError):
+    """The page shows the old editor: x_article_legacy.py drives that one."""
+
 
 # Buttons this tool may press. Anything else is refused; Publish/Preview/Post are never in the list.
-_ALLOWED_BUTTONS = {"Add Media", "Save", "Apply"}
+_ALLOWED_BUTTONS = {"Insert", "Add a cover", "Save", "Apply"}
 _BLOCKED = re.compile(r"\b(publish|post|schedule|share|send|preview)\b", re.I)
 
 
@@ -99,14 +117,35 @@ async def _click_button(t, label: str) -> None:
 
 
 async def _body_count(t) -> int:
-    return int(await t.eval(f"{ED}.querySelectorAll('section').length") or 0)
+    """Blocks in the body that are not empty paragraphs (text blocks with text, plus image figures)."""
+    return int(await t.eval(f"[...{ED}.children].filter(c=>c.querySelector('figure')||c.textContent.trim()).length") or 0)
 
 
-async def _insert_image(t, path: Path, expect_sections: int) -> None:
-    """Caret is at the end of the body. Insert > Media, hand the file to the dialog's input, wait for the block."""
+async def _figures(t) -> int:
+    return int(await t.eval(f"{ED}.querySelectorAll('figure').length") or 0)
+
+
+async def _caret_in_empty_line(t) -> None:
+    """Move the caret to the end of the body and make sure it sits in an empty paragraph (the Insert button
+    only appears there): press Enter if the last block has content."""
+    await t.eval(f"{ED}.focus()")
+    await _ctrl(t, "End", "End", 35, "moveToEndOfDocument")
+    await asyncio.sleep(0.6)
+    last_empty = await t.eval(f"(()=>{{const l={ED}.lastElementChild; return !!l && l.tagName==='P' && !l.textContent.trim()}})()")
+    if not last_empty:
+        await _key(t, "Enter", "Enter", 13)
+        await asyncio.sleep(0.8)
+        await _ctrl(t, "End", "End", 35, "moveToEndOfDocument")
+    await asyncio.sleep(0.8)
+
+
+async def _insert_image(t, path: Path, expect_figures: int) -> None:
+    """Caret goes to an empty last line. Insert > Media, hand the file to the multi-file input, wait until the
+    figure exists and its picture has been uploaded (the src changes from blob: to the pbs.twimg.com URL)."""
     mi = None
     for _try in range(3):
-        await _click_button(t, "Add Media")
+        await _caret_in_empty_line(t)
+        await _click_button(t, "Insert")
         await asyncio.sleep(1.5)
         mi = await _point(t, """(()=>{const m=[...document.querySelectorAll('[role=menuitem]')].find(x=>x.innerText.trim()==='Media');
         if(!m) return null; const r=m.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()""", timeout=4)
@@ -120,48 +159,46 @@ async def _insert_image(t, path: Path, expect_sections: int) -> None:
     r = await t.send("Runtime.evaluate", {"expression": "document.querySelector('input[type=file][multiple]')"})
     oid = r.get("result", {}).get("result", {}).get("objectId")
     if not oid:
-        raise RuntimeError("media dialog file input not found")
+        raise RuntimeError("media file input not found")
     await t.send("DOM.setFileInputFiles", {"files": [str(path)], "objectId": oid})
-    end = asyncio.get_event_loop().time() + 60
+    end = asyncio.get_event_loop().time() + 90
     while asyncio.get_event_loop().time() < end:
-        if await _body_count(t) >= expect_sections and not await t.eval("!!document.querySelector('[role=dialog]')"):
-            await asyncio.sleep(2)
+        if await _figures(t) >= expect_figures and not await t.eval(f"!!{ED}.querySelector('figure img[data-loading]')"):
+            await _wait_saved(t)
             return
         await asyncio.sleep(1)
     raise RuntimeError("image did not appear in the body")
 
 
+async def _wait_saved(t, timeout: float = 40) -> None:
+    """The header reads 'Draft · N words · Saved' once autosave has caught up (the live figure keeps a blob: src
+    until the draft is reloaded, so the upload itself is checked after the reload, in _verify)."""
+    await asyncio.sleep(3)
+    end = asyncio.get_event_loop().time() + timeout
+    while asyncio.get_event_loop().time() < end:
+        if await t.eval(r"/\bDraft\b[\s\S]{0,40}Saved/.test(document.body.innerText)"):
+            return
+        await asyncio.sleep(1)
+    hdr = await t.eval(r"(document.body.innerText.match(/\bDraft\b[\s\S]{0,40}/)||[''])[0].replace(/\s+/g,' ')")
+    await _shot(t, f"/tmp/x_savedfail_{int(asyncio.get_event_loop().time())}.png")
+    raise RuntimeError(f"draft did not show 'Saved' (header: {hdr!r})")
+
+
 async def _set_caption(t, idx: int, text: str) -> None:
-    """Click the idx-th image's 'Provide a caption' line, type into the Edit Caption dialog, press its Save."""
-    js = """(()=>{const s=[...%s.querySelectorAll('section')][%d]; if(!s) return null; s.scrollIntoView({block:'center'});
-        const sp=[...s.parentElement.querySelectorAll('span')].filter(x=>x.children.length==0 && /caption/i.test(x.textContent));
-        const e=sp[sp.length-1]; if(!e) return null;
-        // the caption line itself, not the image, goes to mid-screen: a chart taller than the window (4 Dec 2026, the
-        // 1920x2360 transaction-volume chart) left the caption below the fold and the click missed
-        e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect(); return [r.x+24,r.y+r.height/2]})()""" % (ED, idx)
+    """Each figure has a 'Provide a caption (optional)' textarea: focus it and type the caption."""
+    js = f"""(()=>{{const f=[...{ED}.querySelectorAll('figure')][{idx}]; if(!f) return false;
+        f.scrollIntoView({{block:'center'}}); const x=f.querySelector('textarea'); if(!x) return false; x.focus(); return document.activeElement===x}})()"""
     ok = False
-    for attempt in range(3):
-        await t.eval(js)
-        await asyncio.sleep(1.5)
-        pt = await _point(t, js)
-        if not pt:
-            raise RuntimeError(f"caption line of image {idx + 1} not found")
-        await _mouse_click(t, pt[0], pt[1])
-        for _ in range(6):
-            await asyncio.sleep(0.8)
-            ok = await t.eval("""(()=>{const d=document;
-                const x=[...d.querySelectorAll('[contenteditable=true]')].find(x=>!x.closest('[data-testid=composer]')); if(!x) return false; x.focus(); return true})()""")
-            if ok:
-                break
+    for _ in range(4):
+        ok = await t.eval(js)
         if ok:
             break
+        await asyncio.sleep(1)
     if not ok:
         await _shot(t, "/tmp/x_capfail.png")
-        raise RuntimeError(f"Edit Caption dialog did not open for image {idx + 1}")
+        raise RuntimeError(f"caption box of image {idx + 1} not found")
     await t.send("Input.insertText", {"text": text})
-    await asyncio.sleep(0.8)
-    await _click_button(t, "Save")
-    await asyncio.sleep(2)
+    await _wait_saved(t)
 
 
 async def _clear_body(t) -> None:
@@ -179,41 +216,43 @@ async def _clear_body(t) -> None:
 
 
 async def _set_cover(t, path: Path) -> str:
-    """Single-file input = the cover slot. Replace an existing cover first, then confirm the crop with Apply."""
-    if await t.eval("[...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Remove photo')"):
-        pt = await t.eval("""(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Remove photo');
-            const r=b.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()""")
-        await _mouse_click(t, pt[0], pt[1])   # removes the cover photo only; confirmed by the check below
-        await asyncio.sleep(2)
+    """The cover slot is the single-file input (no crop dialog any more: X crops to 5:2 itself). With a cover
+    already present the same input replaces it, so nothing is removed."""
     r = await t.send("Runtime.evaluate", {"expression": "document.querySelector('input[type=file]:not([multiple])')"})
     oid = r.get("result", {}).get("result", {}).get("objectId")
     if not oid:
         raise RuntimeError("cover file input not found")
+    old = await t.eval("(document.querySelector('[data-article-part=cover] img')||{}).src||''")
     await t.send("DOM.setFileInputFiles", {"files": [str(path)], "objectId": oid})
-    await asyncio.sleep(4)
-    await _click_button(t, "Apply")
-    await asyncio.sleep(4)
-    return "uploaded"
+    end = asyncio.get_event_loop().time() + 60
+    while asyncio.get_event_loop().time() < end:
+        src = await t.eval("(document.querySelector('[data-article-part=cover] img')||{}).src||''")
+        if src and src != old:     # a blob: URL until the draft is reloaded; the upload is checked in _verify
+            await _wait_saved(t)
+            return "uploaded"
+        await asyncio.sleep(1)
+    raise RuntimeError("cover did not appear after upload")
 
 
-VERIFY_JS = r"""JSON.stringify((()=>{const ed=%s; const blocks=[...ed.querySelectorAll('[data-block]')];
-  const kind=b=>b.tagName==='SECTION'?'img':(b.className.toString().match(/longform-[\w-]+/)||['?'])[0];
-  const empty=blocks.filter(b=>b.tagName!=='SECTION' && !b.textContent.trim()).length;
+VERIFY_JS = r"""JSON.stringify((()=>{const ed=%s; const blocks=[...ed.children];
+  const tags=blocks.reduce((a,b)=>{const k=b.querySelector('figure')?'FIGURE':b.tagName; a[k]=(a[k]||0)+1; return a},{});
+  const empty=blocks.filter(b=>!b.querySelector('figure') && !b.textContent.trim()).length;
+  const links=[...ed.querySelectorAll('a[href]')];
+  const cov=document.querySelector('[data-article-part=cover] img');
   return {url:location.href,
-    title:(document.querySelector('textarea[placeholder="Add a title"]')||{}).value,
-    kinds:blocks.reduce((a,b)=>(a[kind(b)]=(a[kind(b)]||0)+1,a),{}),
+    title:(document.querySelector('textarea[data-article-part=title]')||{}).value,
+    kinds:tags,
     empty_blocks:empty,
-    links:[...ed.querySelectorAll('a[href]')].length,
-    hrefs:[...ed.querySelectorAll('a[href]')].filter(a=>!a.closest('section[data-block]')).map(a=>a.href),
-    caption_links:[...ed.querySelectorAll('section[data-block] a[href]')].map(a=>a.href),
-    autolinks:[...ed.querySelectorAll('a[href]')].filter(a=>!a.closest('section[data-block]') &&
-        a.textContent.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/$/,'')===a.hostname.replace(/^www\./,'')).map(a=>a.href),
-    images:ed.querySelectorAll('section img').length,
-    captions:[...ed.querySelectorAll('section')].map(s=>{const sp=[...s.parentElement.querySelectorAll('span')].filter(x=>x.children.length==0);
-        return sp.length?sp[sp.length-1].textContent:null}),
-    italic:[...ed.querySelectorAll('span[style*=italic]')].length,
-    bold:[...ed.querySelectorAll('span[style*=bold]')].length,
-    cover:[...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Remove photo'),
+    links:links.length,
+    hrefs:links.map(a=>a.href),
+    caption_links:[],
+    autolinks:links.filter(a=>a.textContent.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/$/,'')===a.hostname.replace(/^www\./,'')).map(a=>a.href),
+    images:ed.querySelectorAll('figure img').length,
+    unuploaded_images:[...ed.querySelectorAll('figure img')].filter(i=>!/^https:\/\/pbs\.twimg\.com\//.test(i.src)).length,
+    captions:[...ed.querySelectorAll('figure')].map(f=>{const x=f.querySelector('textarea'); return x?x.value:null}),
+    italic:ed.querySelectorAll('em').length,
+    bold:ed.querySelectorAll('strong').length,
+    cover:!!cov && /^https:\/\/pbs\.twimg\.com\//.test(cov.src),
     leftover_placeholders:(ed.innerText.match(/\[\[IMG:\d+\]\]/g)||[]).length,
     words:(document.body.innerText.match(/([\d,]+) words/)||[])[1]}})())""" % ED
 
@@ -241,7 +280,9 @@ async def _verify(t, edit: str, art: Article, shots: str | None, cover: str) -> 
     """Reload the saved draft, compare it with the built article, optionally take screenshots."""
     # reload the saved draft (autosave round trip), verify it against the built article, take screenshots
     await asyncio.sleep(5)
-    await t.goto(edit, settle=10, ready=f"!!{ED}")
+    # the Lexical body fills a moment after the editor mounts: wait for its text (and the uploaded pictures), not just the element
+    await t.goto(edit, settle=10, ready=f"!!{ED} && {ED}.textContent.length > 200", timeout=40)
+    await asyncio.sleep(4)
     raw = None
     for _ in range(6):
         raw = await t.eval(VERIFY_JS)
@@ -255,14 +296,22 @@ async def _verify(t, edit: str, art: Article, shots: str | None, cover: str) -> 
     exp = _expected(art)
     problems = []
     k = check["kinds"]
-    if k.get("longform-header-two", 0) != exp["h2"]:
-        problems.append(f"headings {k.get('longform-header-two', 0)} != {exp['h2']}")
-    if k.get("longform-blockquote", 0) != exp["blockquote"]:
-        problems.append(f"block quotes {k.get('longform-blockquote', 0)} != {exp['blockquote']}")
+    # the pasted <h2> becomes X's "Subheading" (an h3 in the new editor)
+    heads = k.get("H3", 0) + k.get("H2", 0)
+    if heads != exp["h2"]:
+        problems.append(f"headings {heads} != {exp['h2']}")
+    if k.get("BLOCKQUOTE", 0) != exp["blockquote"]:
+        problems.append(f"block quotes {k.get('BLOCKQUOTE', 0)} != {exp['blockquote']}")
+    if check.get("title") != art.title:
+        problems.append(f"title {check.get('title')!r} != {art.title!r}")
+    if check.get("unuploaded_images"):
+        problems.append(f"{check['unuploaded_images']} images not uploaded")
     if check["images"] != exp["images"]:
         problems.append(f"images {check['images']} != {exp['images']}")
     # X turns a typed "@handle" into a profile link on its own; those extra links are expected
-    check["mention_links"] = [h for h in check["hrefs"] if re.fullmatch(r"https://x\.com/@\w+", h)]
+    check["mention_links"] = [h for h in check["hrefs"] if re.fullmatch(r"https://x\.com/@?\w+", h)   # new editor links "@handle" to x.com/handle (16 Dec 2026)
+                              # ... and typed "$5-per-package" / "#tag" become cashtag/hashtag search links (10 Dec 2026)
+                              or re.fullmatch(r"https://x\.com/search\?q=%2[34][^&]*&src=(cashtag|hashtag)_click", h)]
     # ... and a bare domain typed in the text ("Realtor.com") becomes a link to that domain (7 Dec 2026)
     auto = {h for h in check.get("autolinks") or [] if _norm(h) not in {_norm(w) for w in exp["hrefs"]}}
     check["hrefs"] = [h for h in check["hrefs"] if h not in check["mention_links"] and h not in auto]
@@ -272,10 +321,12 @@ async def _verify(t, edit: str, art: Article, shots: str | None, cover: str) -> 
         problems.append(f"link hrefs differ from the built HTML ({len(got)} vs {len(want)}): {diff}")
     if check["empty_blocks"]:
         problems.append(f"{check['empty_blocks']} empty blocks")
+    if not check["cover"] and art.cover_url:
+        problems.append("cover missing")
     if check["leftover_placeholders"]:
         problems.append("placeholder text left in the body")
     want_caps = [im.get("caption_text") or None for im in art.images]
-    if [c if c and "Provide a caption" not in c else None for c in check["captions"]] != want_caps:
+    if [c or None for c in check["captions"]] != want_caps:
         problems.append("captions differ from the Noon draft's")
     check.update({"edit_url": edit, "cover": cover if check["cover"] else "MISSING", "problems": problems})
 
@@ -291,16 +342,15 @@ async def _verify(t, edit: str, art: Article, shots: str | None, cover: str) -> 
         await asyncio.sleep(2.5)
         check["shots"].append(await _shot_checked(t, shots, n))
 
-    h2 = lambda rx: "[...%s.querySelectorAll('h2')].find(h=>/%s/.test(h.innerText))" % (ED, rx)
-    teaser_js = ("[...%s.querySelectorAll('h2')].find(h=>{const w=h.closest('[data-rfd-draggable-id]');"
-                 "const n=w&&w.nextElementSibling; return n&&/Upgrade to read/.test(n.innerText)})" % ED)
-    await snap(1, "%s.querySelector('[data-block]')" % ED, top=True)      # cover and title
-    await snap(2, "%s.querySelector('[data-block]')" % ED, -330)          # title, opener, summary
-    await snap(3, "%s.querySelector('section')" % ED, -150)               # a chart and its caption
+    h2 = lambda rx: "[...%s.querySelectorAll('h3,h2')].find(h=>/%s/.test(h.innerText))" % (ED, rx)
+    teaser_js = ("[...%s.querySelectorAll('h3,h2')].find(h=>{const n=h.nextElementSibling; return n&&/Upgrade to read/.test(n.innerText)})" % ED)
+    await snap(1, "%s.firstElementChild" % ED, top=True)                  # cover and title
+    await snap(2, "%s.firstElementChild" % ED, -330)                      # title, opener, summary
+    await snap(3, "%s.querySelector('figure')" % ED, 330)                 # a chart and its caption
     await snap(4, teaser_js, -30)                                          # the first premium teaser
     await snap(5, "%s.querySelector('blockquote')" % ED, -150)            # a context quote
     await snap(6, h2("Paper of the Day"), -30)
-    check["status"] = await t.eval(r"(document.body.innerText.match(/Last saved[^\n]*/)||[''])[0]")
+    check["status"] = await t.eval(r"(document.body.innerText.match(/\bDraft\b[\s\S]{0,40}/)||[''])[0].replace(/\s+/g,' ')")
     return check
 
 
@@ -317,12 +367,12 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
         if edit_url:
             await t.goto(edit_url, settle=9, ready=f"!!{ED}")
         else:
-            await t.goto(ARTICLES_URL, settle=8, ready="[...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='create')")
-            pt = await t.eval("""(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='create');
+            await t.goto(ARTICLES_URL, settle=8, ready="[...document.querySelectorAll('button')].some(b=>(/^(create|write)$/i.test((b.getAttribute('aria-label')||b.innerText||'').trim())&&b.getBoundingClientRect().width>0))")
+            pt = await t.eval("""(()=>{const b=[...document.querySelectorAll('button')].find(b=>(/^(create|write)$/i.test((b.getAttribute('aria-label')||b.innerText||'').trim())&&b.getBoundingClientRect().width>0));
                 if(!b) return null; const r=b.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()""")
             if not pt:
                 raise RuntimeError("new-article button not found")
-            await _mouse_click(t, pt[0], pt[1])    # 'create' makes a new empty draft; it publishes nothing
+            await _mouse_click(t, pt[0], pt[1])    # 'create' ('Write' since 16 Dec 2026) makes a new empty draft; it publishes nothing
             for _ in range(30):
                 await asyncio.sleep(1)
                 if "/compose/articles/edit/" in (await t.eval("location.href") or "") and await t.eval(f"!!{ED}"):
@@ -332,11 +382,13 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
         if not m:
             raise RuntimeError("editor never produced a draft id")
         edit = f"https://x.com/compose/articles/edit/{m.group(1)}"
-        state[date] = {"edit_url": edit, "title": art.title}
+        state.setdefault(date, {}).update({"edit_url": edit, "title": art.title})   # keeps failed_at / published_at
         STATE_PATH.write_text(json.dumps(state, indent=1))
+        if not await t.eval(f"!!{ED}") and await t.eval(_LEGACY_JS):
+            raise LegacyEditor("X is serving the old article editor")
 
         # title
-        await t.eval("(()=>{const x=document.querySelector('textarea[placeholder=\"Add a title\"]');x.focus();x.select()})()")
+        await t.eval(f"(()=>{{const x={TITLE};x.focus();x.select()}})()")
         await t.send("Input.insertText", {"text": art.title})
         await asyncio.sleep(1)
 
@@ -345,13 +397,15 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
         for i, seg in enumerate(segs):
             if seg.strip():
                 await t.eval(f"{ED}.focus()")
+                await _ctrl(t, "End", "End", 35, "moveToEndOfDocument")
+                await asyncio.sleep(0.6)
                 await t.eval(f"({PASTE})({json.dumps(seg)})")
                 await asyncio.sleep(3)
             if i < len(art.images):
                 await t.eval(f"{ED}.focus()")
                 await _ctrl(t, "End", "End", 35, "moveToEndOfDocument")
                 await asyncio.sleep(0.6)
-                await _insert_image(t, files[art.images[i]["n"]], expect_sections=i + 1)
+                await _insert_image(t, files[art.images[i]["n"]], expect_figures=i + 1)
                 if art.images[i].get("caption_text"):
                     await _set_caption(t, i, art.images[i]["caption_text"])
                 await asyncio.sleep(1)
@@ -361,6 +415,16 @@ async def _draft_only(date: str, art: Article, shots: str | None, reuse: bool = 
             cover = await _set_cover(t, files[0])
 
         return await _verify(t, edit, art, shots, cover)
+
+
+def _build_draft(date: str, art: Article, shots: str | None, reuse: bool = True):
+    """Build the saved draft in whichever editor X serves. Returns (check result, the module whose _publish fits)."""
+    try:
+        return asyncio.run(_draft_only(date, art, shots, reuse=reuse)), sys.modules[__name__]
+    except LegacyEditor:
+        import x_article_legacy as legacy
+        print(f"{date}: X is serving the old article editor; using x_article_legacy")
+        return asyncio.run(legacy._draft_only(date, art, shots, reuse=True)), legacy
 
 
 async def _verify_only(date: str, art: Article, shots: str | None) -> dict:
@@ -395,12 +459,15 @@ def main(argv: list[str] | None = None) -> int:
     if a.verify_only:
         res = asyncio.run(_verify_only(date, art, a.shots))
     else:
-        res = asyncio.run(_draft_only(date, art, a.shots, reuse=not a.new))
+        res, _ = _build_draft(date, art, a.shots, reuse=not a.new)
     print(json.dumps(res, indent=1))
     return 1 if res.get("problems") else 0
 
 
-_PUBLISHED_JS = "[...document.querySelectorAll('button')].some(b=>/^Unpublish/.test(b.getAttribute('aria-label')||b.innerText||''))"
+# New editor (16 Dec 2026): a published article's top bar reads "Published · Saved" with a View button, and has no
+# Publish/Preview buttons; a draft's reads "Draft · N words · Saved". (UNVERIFIED: the Publish confirm dialog.)
+_PUBLISHED_JS = ("(()=>{const e=document.elementFromPoint(640,27); return !!e && /^Published\\b/.test((e.textContent||'').trim())"
+                 " && ![...document.querySelectorAll('button')].some(b=>(b.innerText||'').trim()==='Publish')})()")
 
 
 async def _publish(edit_url: str) -> dict:
@@ -450,6 +517,10 @@ def _publish_cli(date: str, force: bool) -> int:
     if state.get(date, {}).get("published_at"):
         print(f"{date}: X article already published at {state[date]['published_at']}")
         return 0
+    if state.get(date, {}).get("failed_at") and not force:
+        # one attempt and one alert email per day (16 Dec 2026: a failure used to repeat every 3 minutes, each with an email)
+        print(f"{date}: X article step already failed at {state[date]['failed_at']}; not retrying without --force")
+        return 0
     row = drafts.get(date)
     if row is None:
         print(f"{date}: no Noon draft; nothing to publish")
@@ -459,16 +530,23 @@ def _publish_cli(date: str, force: bool) -> int:
         return 0
     try:
         art = build_article(load_briefing(date), src="x")
-        res = asyncio.run(_draft_only(date, art, None, reuse=True))
+        res, mod = _build_draft(date, art, None)
         if res.get("problems"):
             raise RuntimeError("draft check failed, not publishing: " + "; ".join(res["problems"]))
         state = json.loads(STATE_PATH.read_text())
-        pub = asyncio.run(_publish(state[date]["edit_url"]))
+        pub = asyncio.run(mod._publish(state[date]["edit_url"]))
+        state[date].pop("failed_at", None); state[date].pop("error", None)
         state[date].update({"published_at": datetime.now(timezone.utc).isoformat(), **pub})
         STATE_PATH.write_text(json.dumps(state, indent=1))
         print(json.dumps(state[date], indent=1))
         return 0
     except Exception as e:  # noqa: BLE001
+        try:
+            st = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
+            st.setdefault(date, {}).update({"failed_at": datetime.now(timezone.utc).isoformat(), "error": str(e)[:300]})
+            STATE_PATH.write_text(json.dumps(st, indent=1))
+        except Exception:  # noqa: BLE001
+            pass
         try:
             import sender
             sender.send_alert(f"X article not published for {date}",
