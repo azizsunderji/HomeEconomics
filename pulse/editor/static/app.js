@@ -779,6 +779,60 @@
     touch(); renderEntries();
     window.scrollTo(0, y);
   }
+  // ── theme order list at the top (owner, 21 Dec 2026): every theme with its tier; reorder by dragging a row or with
+  // the arrows, switch free/premium with one press, press a title to jump to the theme. It edits state.json.entries,
+  // the same list the theme sections below edit, and is redrawn with them.
+  function setTier(i, tier) {
+    const es = state.json.entries; if (!es[i]) return;
+    es[i].tier = tier;
+    const y = window.scrollY; touch(); renderEntries(); window.scrollTo(0, y);
+  }
+  function renderOutline() {
+    const host = $('#outline'); if (!host) return;
+    const es = state.json.entries || [];
+    host.innerHTML = es.map((e, i) => {
+      const prem = e.tier === 'premium';
+      return '<div class="orow' + (prem ? ' premium' : '') + '" draggable="true" data-idx="' + i + '">' +
+        '<span class="ogrip" title="Drag to reorder" aria-hidden="true">⋮⋮</span>' +
+        '<span class="onum">' + (i + 1) + '</span>' +
+        '<a class="otitle" href="#" data-act="jump">' + esc(e.title || 'Untitled') + '</a>' +
+        '<button class="otier ' + (prem ? 'premium' : 'free') + '" data-act="tier" title="Switch between free and premium">' + (prem ? 'Premium' : 'Free') + '</button>' +
+        '<button class="obtn" data-act="up" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+        '<button class="obtn" data-act="down" aria-label="Move down"' + (i === es.length - 1 ? ' disabled' : '') + '>↓</button></div>';
+    }).join('');
+    if (host.dataset.wired) return;
+    host.dataset.wired = '1';
+    host.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-act]'), row = ev.target.closest('.orow'); if (!b || !row) return;
+      const i = +row.dataset.idx, act = b.dataset.act;
+      if (act === 'jump') { ev.preventDefault(); const sec = $$('#entries .entry')[i]; if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      else if (act === 'tier') setTier(i, state.json.entries[i].tier === 'premium' ? 'free' : 'premium');
+      else if (act === 'up') moveEntry(i, i - 1);
+      else if (act === 'down') moveEntry(i, i + 1);
+    });
+    let from = null;
+    const clear = () => $$('.orow', host).forEach(r => r.classList.remove('over-top', 'over-bottom', 'dragging'));
+    host.addEventListener('dragstart', ev => {
+      const row = ev.target.closest('.orow'); if (!row) return;
+      from = +row.dataset.idx; row.classList.add('dragging');
+      ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', String(from));
+    });
+    host.addEventListener('dragover', ev => {
+      const row = ev.target.closest('.orow'); if (from === null || !row) return;
+      ev.preventDefault();
+      const r = row.getBoundingClientRect(), top = ev.clientY < r.top + r.height / 2;
+      $$('.orow', host).forEach(x => x.classList.remove('over-top', 'over-bottom'));
+      row.classList.add(top ? 'over-top' : 'over-bottom');
+    });
+    host.addEventListener('drop', ev => {
+      const row = ev.target.closest('.orow'); if (from === null || !row) return;
+      ev.preventDefault();
+      const r = row.getBoundingClientRect(); let to = +row.dataset.idx + (ev.clientY < r.top + r.height / 2 ? 0 : 1);
+      if (from < to) to -= 1;
+      const f = from; from = null; clear(); moveEntry(f, to);
+    });
+    host.addEventListener('dragend', () => { from = null; clear(); });
+  }
   function renderEntries() {
     const host = $('#entries'); host.innerHTML = '';
     (state.json.entries || []).forEach((e, i) => {
@@ -803,6 +857,7 @@
         if (/[\r\n]/.test(title.value)) title.value = title.value.replace(/[\r\n]+/g, ' ');
         fitTitle(title); state.json.entries[i].title = title.value; touch();
         $$('#entries .moveto').forEach(s => { if (s.options[i]) s.options[i].textContent = moveLabel(i, title.value); });
+        const ot = $$('#outline .otitle')[i]; if (ot) ot.textContent = title.value || 'Untitled';
       });
       $('.moveto', sec).addEventListener('change', ev => moveEntry(i, +ev.target.value));
       const seg = $('.seg', sec); seg.children[e.tier === 'premium' ? 1 : 0].classList.add('on', e.tier === 'premium' ? 'premium' : 'free');
@@ -812,7 +867,7 @@
         if (act === 'free' || act === 'premium') {
           es[i].tier = act; sec.classList.toggle('premium', act === 'premium');
           Array.from(seg.children).forEach(c => c.className = ''); b.className = 'on ' + act;
-          counts(); touch();
+          counts(); touch(); renderOutline();
         } else if (act === 'up' && i > 0) { [es[i - 1], es[i]] = [es[i], es[i - 1]]; touch(); renderEntries(); }
         else if (act === 'down' && i < es.length - 1) { [es[i + 1], es[i]] = [es[i], es[i + 1]]; touch(); renderEntries(); }
         else if (act === 'delete') {
@@ -821,7 +876,7 @@
         }
       });
     });
-    renderDeleted(); counts();
+    renderDeleted(); counts(); renderOutline();
   }
   // ── scannable summary (owner, 18 Dec 2026): What happened / Why it matters / My take, drafted automatically, edited
   // here, saved with the draft; Redraft redoes them from the theme's current text. The highlight lives inside each line

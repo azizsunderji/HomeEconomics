@@ -275,3 +275,28 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .oddrow .odd-source { flex: 1; min-width: 0; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
 .oddrow .odd-headline { font-size: 16px; line-height: 1.4; }
 .oddrow .odd-url { font-size: 12px; color: var(--muted); }
+
+/* Theme order list at the top of the editor (owner, 21 Dec 2026) */
+.outline { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.outline:empty { display: none; }
+.orow { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--line); background: var(--paper); }
+.orow:first-child { border-top: 0; }
+.orow.dragging { opacity: 0.4; }
+.orow.over-top { box-shadow: inset 0 3px 0 var(--blue); }
+.orow.over-bottom { box-shadow: inset 0 -3px 0 var(--blue); }
+.ogrip { cursor: grab; color: var(--muted); font-size: 14px; letter-spacing: -3px; padding-right: 3px; user-select: none; -webkit-user-select: none; }
+.onum { color: var(--blue); font-weight: 700; font-size: 15px; min-width: 20px; text-align: right; }
+.otitle { flex: 1; min-width: 0; color: var(--ink); text-decoration: none; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.otitle:hover { text-decoration: underline; }
+.otier { flex: 0 0 auto; width: 86px; border: 1px solid var(--green); border-radius: 999px; padding: 5px 0; font: inherit; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; background: var(--paper); color: var(--green); }
+.otier.premium { background: var(--ink); border-color: var(--ink); color: #fff; }
+.obtn { flex: 0 0 auto; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1; cursor: pointer; padding: 0; }
+.obtn:hover:not(:disabled), .otier:hover { border-color: var(--blue); }
+.obtn:active:not(:disabled), .otier:active { background: var(--blue); border-color: var(--blue); color: #fff; }
+.obtn:disabled { opacity: 0.3; cursor: default; }
+@media (max-width: 600px) {
+  .ogrip { display: none; }
+  .orow { gap: 8px; padding: 6px 8px; }
+  .otier { width: 78px; padding: 8px 0; }
+  .obtn { width: 36px; height: 36px; }
+}
