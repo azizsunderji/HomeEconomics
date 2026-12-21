@@ -1813,6 +1813,7 @@ def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier
 
 
 ODDS_SOURCE_COL = 120    # left column of Odds and ends: the source in small caps
+ODDS_LINK_COL = 40       # right column: the word "link", right-aligned (12 px clear of the headline at least)
 
 
 def _odds_head(headline: str) -> tuple[str, str]:
@@ -1844,11 +1845,16 @@ def _odds_ends(briefing: dict, scannable: bool) -> str:
         f'line-height:1.35;">{_esc(r["source"])}</td>'
         f'<td valign="top" style="vertical-align:top; padding:0 0 {14 if i < len(rows) - 1 else 0}px 0; '
         f'font-family:{FONT}; font-size:16px; line-height:1.45; color:{INK};">'
-        # owner, 19 Dec 2026: the whole headline as a link was distracting; plain headline + a small blue "link"
-        # (the last word travels with it, so "link" never sits alone on a line)
-        f'{_esc(_odds_head(r["headline"])[0])}<span style="white-space:nowrap;">{_esc(_odds_head(r["headline"])[1])}'
-        f'&nbsp;&nbsp;<a href="{_esc(r["url"])}" target="_blank" style="color:{BLUE}; text-decoration:underline; '
-        f'text-underline-offset:2px; font-size:13px;">link</a></span></td></tr>'
+        # owner, 19 Dec 2026: the whole headline as a link was distracting; plain headline + a small blue "link".
+        # 21 Dec 2026: "I don't like how it appears horizontally in a different spot every time ... a third column
+        # off to the right." The link cell uses the headline's font size and line height, so the 13 px word sits on
+        # the baseline of the headline's first line; it is right-aligned at the text margin.
+        f'<span class="oddhl">{_esc(" ".join(str(r["headline"]).split()))}</span></td>'
+        f'<td class="oddlk" width="{ODDS_LINK_COL}" align="right" valign="top" style="width:{ODDS_LINK_COL}px; '
+        f'min-width:{ODDS_LINK_COL}px; vertical-align:top; text-align:right; white-space:nowrap; '
+        f'padding:0 0 {14 if i < len(rows) - 1 else 0}px 0; font-family:{FONT}; font-size:16px; line-height:1.45;">'
+        f'<a href="{_esc(r["url"])}" target="_blank" style="color:{BLUE}; text-decoration:underline; '
+        f'text-underline-offset:2px; font-size:13px;">link</a></td></tr>'
         for i, r in enumerate(rows))
     if scannable:
         head = (_scan_rule(SCAN_GAP)
