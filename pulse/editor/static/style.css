@@ -84,7 +84,7 @@ h2 { font-family: var(--serif); font-weight: normal; font-size: 22px; margin: 36
 .rich .ctx p { margin: 0 0 12px 0; }
 .rich .ctx p:last-child { margin-bottom: 0; }
 /* a pull quote (markdown "::: quote" … "-- who" … ":::"), style B as in the email (owner, 20 Oct 2026) */
-.rich .pq { margin: 16px 0; padding: 4px 0; }
+.rich .pq { margin: 26px 0; padding: 4px 0; }
 .rich .pq:first-child { margin-top: 0; }
 .rich .pq .pqrow { display: flex; align-items: flex-start; }
 .rich .pq .pqmark { flex: none; width: 40px; font-family: Georgia, "Times New Roman", Times, serif; font-size: 64px; line-height: 0.8; color: var(--blue); padding-top: 6px; user-select: none; -webkit-user-select: none; }

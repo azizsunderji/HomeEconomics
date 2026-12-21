@@ -1165,7 +1165,16 @@ def _locked_teaser(summary: str, n_words: int = LOCKED_TEASER_WORDS, end_after: 
     return " ".join(cut).rstrip(" .,;:—–-") + "…"
 ENTRY_PARA_GAP = 12    # px between paragraphs inside an entry (was a <br><br>, ~27px)
 CONTEXT_GAP = 16       # px above and below a context box inside an entry
-QUOTE_GAP = 24         # px above and below a pull quote (owner, 20 Oct 2026: slightly more air than a context box)
+# Pull quote spacing (owner, 21 Dec 2026: "a bit more margin above and below quotes", and below measured "from the
+# bottom of the hyperlink underlining the quoted person's name"). QUOTE_GAP is the visible gap on both sides: above,
+# from the baseline of the paragraph before to the top of the quote's capitals; below, from the bottom of the blue
+# underline under the name to the top of the next paragraph's capitals. The margins that produce it were measured in
+# WebKit with San Francisco and Georgia (OVH/2026_12_21_NoonEditorOutline/scripts/35_measure_quote_gaps.py); before
+# this the gaps were 32.3 px above and 22.7 px below.
+QUOTE_GAP = 40
+QUOTE_MARGIN_TOP = 24.74           # with the 12 px paragraph gap before it
+QUOTE_MARGIN_BOTTOM = 34.29        # the name is a link (2 px underline, 6 px below the baseline)
+QUOTE_MARGIN_BOTTOM_PLAIN = 31.29  # the name is not a link: 40 px from the descenders (baseline + 3 px)
 
 
 def _entry_paragraphs(html: str, body_text: str) -> str:
@@ -1206,8 +1215,9 @@ def _entry_body(summary: str, body_text: str) -> str:
             # a little more air around a pull quote than around a context box (owner, 20 Oct 2026)
             # measured glyph-to-glyph (21 Oct 2026): the serif line box and the 13px attribution line make the
             # rendered gap 19px above and 31px below with equal margins, so the margins are offset to even them out
-            top = QUOTE_GAP - ENTRY_PARA_GAP + 5 if i else 0
-            out.append(_quote_block(b[1], b[2], f"{top}px 0 {QUOTE_GAP - 7 if gap else 0}px 0"))
+            top = QUOTE_MARGIN_TOP if i else 0
+            bottom = (QUOTE_MARGIN_BOTTOM if "](" in (b[2] or "") else QUOTE_MARGIN_BOTTOM_PLAIN) if gap else 0
+            out.append(_quote_block(b[1], b[2], f"{top}px 0 {bottom}px 0"))
         else:
             out.append(_image_block(b[1], b[2], f"0 0 {gap}px 0"))
     return "".join(out)
