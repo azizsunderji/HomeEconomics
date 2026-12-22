@@ -70,8 +70,22 @@
     '<button type="button" class="ctxrm" data-act="rmctx" title="Remove context box">✕</button></span></div>';
   function parasHtml(md) {
     const paras = String(md || '').split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
-    return paras.map(p => { const m = IMG_RE.exec(p); return m ? figureHtml(m[1].trim(), m[2]) : '<p>' + inlineToHtml(p).replace(/\n/g, '<br>') + '</p>'; });
+    return paras.map(p => {
+      const m = IMG_RE.exec(p); if (m) return figureHtml(m[1].trim(), m[2]);
+      // bullets (owner, 22 Dec 2026): a paragraph whose every line starts with "- " or "• " is a list
+      const lines = p.split('\n').map(l => l.trim()).filter(Boolean);
+      if (lines.length && lines.every(l => BULLET_RE.test(l)))
+        return '<ul>' + lines.map(l => '<li>' + inlineToHtml(l.replace(BULLET_RE, '')) + '</li>').join('') + '</ul>';
+      return '<p>' + inlineToHtml(p).replace(/\n/g, '<br>') + '</p>';
+    }).reduce((acc, h) => {
+      // neighbouring lists become one list
+      const last = acc[acc.length - 1];
+      if (last && last.startsWith('<ul>') && h.startsWith('<ul>')) acc[acc.length - 1] = last.slice(0, -5) + h.slice(4);
+      else acc.push(h);
+      return acc;
+    }, []);
   }
+  const BULLET_RE = /^[-•]\s+/;
   function ctxHtml(innerMd) {
     const inner = parasHtml(innerMd);
     return '<div class="ctx">' + CTX_HEAD + (inner.length ? inner.join('') : '<p><br></p>') + '</div>';
@@ -210,6 +224,14 @@
           const cap = capEl ? capToMd(capEl) : '';
           const url = n.getAttribute('data-url') || '';
           if (url) paras.push('![' + cap + '](' + url + ')');
+          continue;
+        }
+        if (tag === 'UL' || tag === 'OL') {
+          // bullets (owner, 22 Dec 2026): one paragraph, one "- " line per item
+          flush();
+          const items = Array.from(n.children).filter(li => li.tagName === 'LI')
+            .map(li => htmlToMd(li).replace(/\s*\n+\s*/g, ' ').replace(BULLET_RE, '').trim()).filter(Boolean);
+          if (items.length) paras.push(items.map(t => '- ' + t).join('\n'));
           continue;
         }
         if (/^(B|STRONG|I|EM)$/.test(tag)) {
@@ -419,6 +441,7 @@
       const b = ev.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act;
       if (act === 'bold' || act === 'italic') { document.execCommand('styleWithCSS', false, false); document.execCommand(act); }
+      else if (act === 'bullets') { ed.focus(); document.execCommand('insertUnorderedList'); onRichInput(ed); }
       else if (act === 'link') startLink(ed);
       else if (act === 'unlink') removeLink(ed);
       else if (act === 'image') startImage(ed);
@@ -733,7 +756,8 @@
 
   // ── entries ───────────────────────────────────────────────────────
   const FMT_BTNS = '<button class="btn fmt" data-act="bold" title="Bold the selection (⌘B)"><b>B</b></button>' +
-    '<button class="btn fmt" data-act="italic" title="Italicize the selection (⌘I)"><i>I</i></button>';
+    '<button class="btn fmt" data-act="italic" title="Italicize the selection (⌘I)"><i>I</i></button>' +
+    '<button class="btn" data-act="bullets" title="Turn the selected paragraphs into bullets, or bullets back into paragraphs">Bullets</button>';
   function toolsHtml() {
     return '<div class="tools">' + FMT_BTNS +
       '<button class="btn" data-act="link">Link</button>' +

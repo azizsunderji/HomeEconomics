@@ -1177,15 +1177,29 @@ QUOTE_MARGIN_BOTTOM = 34.29        # the name is a link (2 px underline, 6 px be
 QUOTE_MARGIN_BOTTOM_PLAIN = 31.29  # the name is not a link: 40 px from the descenders (baseline + 3 px)
 
 
+_BULLET_LINE_RE = re.compile(r"^(?:-|•|&bull;|&#8226;)(?:\s|&nbsp;)+")
+BULLET_ITEM_GAP = 6    # px between the items of one list
+
+
+def _para_div(p: str, body_text: str, gap: int) -> str:
+    """One paragraph of an entry. Bullets (owner, 22 Dec 2026): a paragraph whose every line starts with "- " or
+    "• " is a list; each item is its own block with the bullet hanging in the margin, so wrapped lines align with the
+    text and not under the bullet. Padding and a negative text-indent work in every mail client; <ul> margins do not."""
+    lines = [l.strip() for l in re.split(r"<br\s*/?>|\n", p) if l.strip()]
+    if not lines or not all(_BULLET_LINE_RE.match(l) for l in lines):
+        return f'<div style="{body_text} margin:0 0 {gap}px 0;">{p}</div>'
+    return "".join(
+        f'<div style="{body_text} margin:0 0 {BULLET_ITEM_GAP if k < len(lines) - 1 else gap}px 0; '
+        f'padding-left:1.1em; text-indent:-1.1em;">&bull;&nbsp;&nbsp;{_BULLET_LINE_RE.sub("", l)}</div>'
+        for k, l in enumerate(lines))
+
+
 def _entry_paragraphs(html: str, body_text: str) -> str:
     """Split body HTML on blank-line breaks (<br><br> from the markdown
     converter) and render each paragraph as a block with a fixed gap, so the
     break inside an entry is visibly smaller than the gap under its title."""
     paras = [p.strip() for p in re.split(r"(?:<br\s*/?>\s*){2,}", html) if p.strip()]
-    return "".join(
-        f'<div style="{body_text} margin:0 0 {ENTRY_PARA_GAP if i < len(paras) - 1 else 0}px 0;">{p}</div>'
-        for i, p in enumerate(paras)
-    )
+    return "".join(_para_div(p, body_text, ENTRY_PARA_GAP if i < len(paras) - 1 else 0) for i, p in enumerate(paras))
 
 
 def _entry_body(summary: str, body_text: str) -> str:
@@ -1206,7 +1220,7 @@ def _entry_body(summary: str, body_text: str) -> str:
     for i, b in enumerate(blocks):
         gap = ENTRY_PARA_GAP if i < len(blocks) - 1 else 0
         if b[0] == "p":
-            out.append(f'<div style="{body_text} margin:0 0 {gap}px 0;">{b[1]}</div>')
+            out.append(_para_div(b[1], body_text, gap))
         elif b[0] == "context":
             # a little more air around the box than between paragraphs
             top = CONTEXT_GAP - ENTRY_PARA_GAP if i else 0
