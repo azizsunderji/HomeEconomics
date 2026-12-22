@@ -292,7 +292,7 @@ CSS = f"""
 .nw-wrap {{ max-width:600px; margin:0 auto; padding:0 24px; box-sizing:border-box; font-family:{FONT}; color:{INK}; }}
 .nw-box {{ background:{LIGHT}; border-radius:6px; padding:16px 18px; font-size:15px; line-height:1.5; }}
 .nw-form {{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }}
-.nw-form input[type=email] {{ flex:1 1 150px; min-width:0; font:inherit; font-size:16px; padding:10px 12px; border:1px solid {INK};
+.nw-form input[type=email], .nw-form input[type=search] {{ flex:1 1 150px; min-width:0; font:inherit; font-size:16px; padding:10px 12px; border:1px solid {INK};
   border-radius:4px; background:#fff; color:{INK}; }}
 .nw-btn {{ font:inherit; font-size:15px; font-weight:600; padding:10px 16px; border:1px solid {INK}; border-radius:4px; background:{INK};
   color:#fff; cursor:pointer; box-shadow:0 2px 0 rgba(0,0,0,.25); transition:transform .05s, background .15s; white-space:nowrap; }}
@@ -311,6 +311,7 @@ a.noon-share:active {{ transform:translateY(2px); box-shadow:none; }}
 .nw-foot {{ font-size:13px; color:{MUTED}; text-align:center; padding:28px 0 40px 0; line-height:1.6; }}
 .nw-list a {{ color:{INK}; text-decoration:none; }}
 .nw-list a:hover {{ text-decoration:underline; }}
+.nw-hit mark {{ background:#FFF1BF; color:inherit; padding:0 1px; border-radius:2px; }}
 img {{ max-width:100%; height:auto; }}
 """
 
@@ -569,7 +570,106 @@ def theme_page(row: dict, theme: dict, *, share_tok: str | None, key_ok: bool, s
 </html>"""
 
 
-def archive_page(src: str | None, subscriber: bool) -> str:
+# ── archive search (owner, 22 Dec 2026: "I want the archive of Housing at Noon to be searchable") ──────────
+
+SEARCH_MAX_RESULTS = 60
+
+
+def _search_index() -> list[dict]:
+    """One row per theme of every sent edition: what a visitor WITHOUT the premium key may read of it (the full text,
+    or only the teaser where access() locks the theme), so a search never shows premium text the pages do not."""
+    def build() -> list[dict]:
+        rows = []
+        for date in sent_dates():
+            row = drafts.get(date)
+            if not row:
+                continue
+            for t in themes(row["json"]):
+                e = t["entry"]
+                full, _ = access(t, False, False)
+                text = _plain(e.get("summary")) if full else el._locked_teaser(e.get("summary") or "", end_after=e.get("teaser_end"))
+                rows.append({"date": date, "title": t["title"], "path": t["path"], "premium": t["premium"], "locked": not full,
+                             "text": text, "low_title": t["title"].lower(), "low_text": text.lower()})
+        return rows
+    return _cached(("search-index", tuple(sent_dates()[:1]), premium_mode(), datetime.utcnow().strftime("%Y%m%d%H")), build)
+
+
+def _search_terms(q: str) -> list[str]:
+    """Words, and "quoted phrases" kept whole; lower case; at most 8 terms."""
+    terms = [a or b for a, b in re.findall(r'"([^"]+)"|(\S+)', (q or "").lower().replace("\u201c", '"').replace("\u201d", '"'))]
+    return [t.strip(" ,;:.?!()") for t in terms if len(t.strip(" ,;:.?!()")) >= 2][:8]
+
+
+def search(q: str) -> tuple[list[dict], int]:
+    """Themes that contain every term (in the title or the text). Title matches first, then newest first.
+    Returns (the first SEARCH_MAX_RESULTS rows, the total)."""
+    terms = _search_terms(q)
+    if not terms:
+        return [], 0
+    hits = []
+    for r in _search_index():
+        if all(t in r["low_title"] or t in r["low_text"] for t in terms):
+            hits.append((0 if all(t in r["low_title"] for t in terms) else 1, r))
+    hits.sort(key=lambda h: h[0])                      # stable: the index is already newest first
+    return [r for _, r in hits[:SEARCH_MAX_RESULTS]], len(hits)
+
+
+def _mark(text: str, terms: list[str]) -> str:
+    """HTML-escaped text with every search term wrapped in <mark>."""
+    if not terms:
+        return _h.escape(text)
+    pat = re.compile("|".join(re.escape(t) for t in sorted(terms, key=len, reverse=True)), re.I)
+    out, last = [], 0
+    for m in pat.finditer(text):
+        out.append(_h.escape(text[last:m.start()])); out.append(f"<mark>{_h.escape(m.group(0))}</mark>"); last = m.end()
+    out.append(_h.escape(text[last:]))
+    return "".join(out)
+
+
+def _snippet(row: dict, terms: list[str], width: int = 210) -> str:
+    """About `width` characters of the theme's text around the first term found in it, cut at word ends."""
+    text, low = row["text"], row["low_text"]
+    pos = min([low.find(t) for t in terms if t in low] or [0])
+    start = max(0, pos - width // 3)
+    if start:
+        start = text.find(" ", start) + 1
+    end = min(len(text), start + width)
+    if end < len(text):
+        end = text.rfind(" ", start, end)
+    return ("\u2026 " if start else "") + text[start:end].rstrip(" ,;:") + (" \u2026" if end < len(text) else "")
+
+
+def _search_form(q: str) -> str:
+    return (f'<form class="nw-form" method="get" action="/archive" role="search" style="margin:0 0 30px 0;">'
+            f'<input type="search" name="q" value="{_h.escape(q or "", quote=True)}" placeholder="Search every edition" '
+            f'aria-label="Search every edition" maxlength="100">'
+            f'<button type="submit" class="nw-btn">Search</button></form>')
+
+
+def _search_results(q: str) -> str:
+    terms = _search_terms(q)
+    rows, total = search(q)
+    shown = _h.escape(q.strip())
+    if not terms:
+        return f'<div style="font-size:16px; margin:0 0 34px 0;">Type a word of at least two letters to search.</div>'
+    if not rows:
+        return (f'<div style="font-size:16px; line-height:1.5; margin:0 0 34px 0;">No theme contains \u201c{shown}\u201d. '
+                f'<a href="/archive" style="text-decoration:underline;">Show all editions</a></div>')
+    count = (f'{total} theme{"s" if total != 1 else ""} contain{"" if total != 1 else "s"} \u201c{shown}\u201d'
+             + (f'; the first {len(rows)} are shown' if total > len(rows) else '') + '.')
+    out = [f'<div style="font-size:15px; color:{MUTED}; margin:0 0 24px 0;">{count} '
+           f'<a href="/archive" style="color:{INK}; text-decoration:underline;">Show all editions</a></div>']
+    for r in rows:
+        out.append(f'<div class="nw-hit" style="margin:0 0 24px 0;">'
+                   f'<div style="font-size:17px; line-height:1.35; font-weight:600;"><a href="{r["path"]}">{_mark(r["title"], terms)}</a>'
+                   f'{el.PREMIUM_LABEL.format(font=FONT, muted=MUTED) if r["premium"] else ""}</div>'
+                   f'<div style="font-size:13px; color:{MUTED}; margin:2px 0 4px 0;">{render.date_label(r["date"])}</div>'
+                   f'<div style="font-size:15px; line-height:1.5;">{_mark(_snippet(r, terms), terms)}</div></div>')
+    return "".join(out)
+
+
+def archive_page(src: str | None, subscriber: bool, q: str | None = None) -> str:
+    q = " ".join((q or "").split())[:100]
     def build() -> str:
         blocks = []
         for date in sent_dates():
@@ -583,10 +683,10 @@ def archive_page(src: str | None, subscriber: bool) -> str:
                           f'<a href="/e/{date}">{render.date_label(date)}</a></h2>{items}</div>')
         return "".join(blocks)
 
-    listing = _cached(("archive", tuple(sent_dates()[:1]), datetime.utcnow().strftime("%Y%m%d%H")), build)
+    listing = _search_results(q) if q else _cached(("archive", tuple(sent_dates()[:1]), datetime.utcnow().strftime("%Y%m%d%H")), build)
     desc = "Every edition of Housing at Noon, the daily brief on the U.S. housing market by Aziz Sunderji of Home Economics."
     head = head_tags("Housing at Noon: all editions", desc, f"{BASE}/archive", f"{BASE}/sharecard/{(sent_dates() or ['0'])[0]}/0.png",
-                     "website", noindex=False, jsonld={"@context": "https://schema.org", "@type": "CollectionPage",
+                     "website", noindex=bool(q), jsonld={"@context": "https://schema.org", "@type": "CollectionPage",
                                                        "name": "Housing at Noon: all editions", "url": f"{BASE}/archive", "publisher": _publisher()})
     top = "" if subscriber else signup_box("Housing at Noon is a daily brief on the U.S. housing market by Aziz Sunderji.")
     source = "-".join(x for x in (clean_src(src), "web-archive") if x)
@@ -602,7 +702,8 @@ def archive_page(src: str | None, subscriber: bool) -> str:
 <div class="nw-wrap nw-list" style="padding-top:26px;">
 <img src="{el.LOGO_URL}" alt="Home Economics" width="{el.LOGO_WIDTH}" style="display:block; width:{el.LOGO_WIDTH}px; height:auto; margin:0 0 14px 0;">
 <h1 style="font-size:32px; line-height:1.1; letter-spacing:-0.5px; margin:0 0 6px 0;">Housing at Noon</h1>
-<div style="font-size:15px; color:{MUTED}; margin:0 0 34px 0;">All editions, newest first. <a href="/latest" style="color:{INK}; text-decoration:underline;">Read the latest</a></div>
+<div style="font-size:15px; color:{MUTED}; margin:0 0 18px 0;">All editions, newest first. <a href="/latest" style="color:{INK}; text-decoration:underline;">Read the latest</a></div>
+{_search_form(q)}
 {listing}
 </div>
 {_foot()}

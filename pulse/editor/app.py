@@ -186,11 +186,11 @@ def latest(request: Request, k: str | None = None, s: str | None = None, src: st
 
 
 @app.get("/archive", response_class=HTMLResponse)
-def archive(request: Request, src: str | None = None):
+def archive(request: Request, src: str | None = None, q: str | None = None):
     import web
     v = _visitor(request)
-    web.log_view("archive", "", None, src, None, False, v["ua"])
-    return _page(web.archive_page(src, v["subscriber"]), private=v["subscriber"])
+    web.log_view("archive-search" if q else "archive", "", None, src, None, False, v["ua"])
+    return _page(web.archive_page(src, v["subscriber"], q), private=v["subscriber"] or bool(q))
 
 
 @app.get("/e/{date}", response_class=HTMLResponse)
