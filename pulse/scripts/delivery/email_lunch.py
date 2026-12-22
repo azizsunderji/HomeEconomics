@@ -1736,10 +1736,15 @@ def _scan_index(listed: list, premium_ids: set | None = None, link: bool = False
         t = _esc(_scan_title(e))
         n = e.get("rank") if isinstance(e.get("rank"), int) else i
         return f'<a href="#t{n}" style="color:{INK}; text-decoration:none;">{t}</a>' if link else f'<span class="sctitle">{t}</span>'
+
+    def colspan(e):
+        # Kept out of the f-string below: GitHub Actions runs Python 3.11, which rejects an f-string that reuses its
+        # own quote character inside a {...} field (that stopped the 22 Dec 2026 morning brief).
+        return "" if id(e) in premium_ids or not premium_ids else ' colspan="2"'
     rows = "".join(
         f'<tr><td style="font-family:{FONT}; font-size:17px; line-height:1.45; font-weight:400; color:{INK}; '
         f'padding:0 12px 8px 0; vertical-align:top; white-space:nowrap;">{e.get("rank") if isinstance(e.get("rank"), int) else i}</td>'
-        f'<td{"" if id(e) in premium_ids or not premium_ids else ' colspan="2"'} style="font-family:{FONT}; font-size:17px; '
+        f'<td{colspan(e)} style="font-family:{FONT}; font-size:17px; '
         f'line-height:1.45; padding:0 0 8px 0; vertical-align:top; color:{INK};">'
         f'{title(e, i)}</td>'
         + (f'<td class="scpill" width="{SCAN_PILL_COL}" align="right" valign="top" style="width:{SCAN_PILL_COL}px; '
