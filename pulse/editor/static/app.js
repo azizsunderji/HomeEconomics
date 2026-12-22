@@ -946,6 +946,7 @@
         '<button class="btn" data-scan="redraft">Redraft from text</button></span></div>' +
         SCAN_FIELDS.map(([k, lab]) =>
           '<div class="field scanf"><label>' + esc(lab) +
+          ' <button class="xbtn nohl" data-nohl="' + k + '" title="Take the highlight off this line">No highlight</button>' +
           (k === 'my_take' ? (removedTakes.has(e) && !s.my_take
               ? ' <button class="xbtn undo" data-undo="my_take" title="Put the take back">Undo remove</button>'
               : ' <button class="xbtn" data-clear="my_take" title="No take for this theme">&times; Remove</button>') : '') + '</label>' +
@@ -979,6 +980,18 @@
         if (toggleMark(line)) commit(line);
       });
     }
+    // owner, 22 Dec 2026: one press takes a line's highlight away (a line may go out with none)
+    $$('[data-nohl]', box).forEach(nb => {
+      nb.addEventListener('mousedown', ev => ev.preventDefault());
+      nb.addEventListener('click', ev => {
+        ev.preventDefault();
+        const line = lines.find(l => l.dataset.k === nb.dataset.nohl); if (!line) return;
+        const marks = Array.from(line.querySelectorAll('mark'));
+        if (!marks.length) { say('This line has no highlight.', 'ok'); return; }
+        marks.forEach(m => unwrap(m)); line.normalize(); commit(line);
+        say('Highlight taken off. Select words and press Highlight to add one back.', 'ok');
+      });
+    });
     const xb = $('[data-clear="my_take"]', box);
     if (xb) xb.addEventListener('click', ev => {
       ev.preventDefault();
