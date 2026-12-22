@@ -798,7 +798,8 @@
         '<a class="otitle" href="#" data-act="jump">' + esc(e.title || 'Untitled') + '</a>' +
         '<button class="otier ' + (prem ? 'premium' : 'free') + '" data-act="tier" title="Switch between free and premium">' + (prem ? 'Premium' : 'Free') + '</button>' +
         '<button class="obtn" data-act="up" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
-        '<button class="obtn" data-act="down" aria-label="Move down"' + (i === es.length - 1 ? ' disabled' : '') + '>↓</button></div>';
+        '<button class="obtn" data-act="down" aria-label="Move down"' + (i === es.length - 1 ? ' disabled' : '') + '>↓</button>' +
+        '<button class="obtn odel" data-act="delete" aria-label="Delete theme" title="Delete this theme (it moves to Deleted themes and can be restored)">×</button></div>';
     }).join('');
     if (host.dataset.wired) return;
     host.dataset.wired = '1';
@@ -809,6 +810,12 @@
       else if (act === 'tier') setTier(i, state.json.entries[i].tier === 'premium' ? 'free' : 'premium');
       else if (act === 'up') moveEntry(i, i - 1);
       else if (act === 'down') moveEntry(i, i + 1);
+      else if (act === 'delete') {
+        // owner, 22 Dec 2026: delete from the order list; same effect as the theme's own Delete (restorable below)
+        const es = state.json.entries, [gone] = es.splice(i, 1);
+        (state.json._deleted_entries = state.json._deleted_entries || []).push(gone);
+        const y = window.scrollY; touch(); renderEntries(); window.scrollTo(0, y);
+      }
     });
     let from = null;
     const clear = () => $$('.orow', host).forEach(r => r.classList.remove('over-top', 'over-bottom', 'dragging'));

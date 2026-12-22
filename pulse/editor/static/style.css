@@ -294,6 +294,9 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .obtn:hover:not(:disabled), .otier:hover { border-color: var(--blue); }
 .obtn:active:not(:disabled), .otier:active { background: var(--blue); border-color: var(--blue); color: #fff; }
 .obtn:disabled { opacity: 0.3; cursor: default; }
+.obtn.odel { margin-left: 6px; color: var(--muted); font-size: 18px; }
+.obtn.odel:hover { border-color: #F4743B; color: #F4743B; }
+.obtn.odel:active { background: #F4743B; border-color: #F4743B; color: #fff; }
 @media (max-width: 600px) {
   .ogrip { display: none; }
   .orow { gap: 8px; padding: 6px 8px; }
