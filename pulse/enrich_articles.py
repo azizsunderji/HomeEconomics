@@ -68,6 +68,11 @@ SKIP_DOMAINS = {
 
 # Minimum body length to consider "already enriched"
 MIN_BODY_LEN = 500
+# Owner, 23 Dec 2026: "I've subscribed to ... The Real Deal ... I want to make sure to get into HousingAtNoon."
+# The Real Deal's RSS summary is about 730 characters, which passed the 500-character "already has full text" gate,
+# so none of its items was ever sent to the Reader. For these hosts an RSS item counts as un-enriched until it has
+# been enriched once (enrich_mode set) or its body is at least this long.
+LONG_TEASER_HOSTS = {"therealdeal.com": 1500}
 
 # Hosts read through the server's Reader service (logged-in server Chrome) rather than
 # Browserbase: WSJ hard-blocks Browserbase's address, Bloomberg serves it a bot check
@@ -182,6 +187,8 @@ def _get_items_to_enrich(conn: sqlite3.Connection, hours: int, limit: int) -> li
             source IN ('gmail', 'substack')
             OR (source IN ('rss', 'hackernews')
                 AND LENGTH(COALESCE(body, '')) < ?)
+            OR (source = 'rss' AND enrich_mode IS NULL AND (""" + " OR ".join(
+                f"(url LIKE 'https://{h}/%' AND LENGTH(COALESCE(body, '')) < {int(n)})" for h, n in LONG_TEASER_HOSTS.items()) + """))
           )
           AND platform_tags NOT LIKE '%Journals%'
         ORDER BY COALESCE(relevance_score, 0) DESC

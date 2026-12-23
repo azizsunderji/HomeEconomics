@@ -197,6 +197,9 @@ COMPETITOR_SUBSTACKS = [
     ("Westside Realty Advisors", "https://westsiderealtymarketnews.substack.com/feed"),
     ("The Real Signal", "https://therealsignal.substack.com/feed"),
     ("Future of Where", "https://futureofwhere.substack.com/feed"),
+    # Owner, 23 Dec 2026: subscribed (paid) and wants it in Housing at Noon. Every post is paid-only, so the feed
+    # carries the free preview; the emailed copy reaches the corpus through the Gmail collector.
+    ("Melody Wright - M3_Melody", "https://m3melody.substack.com/feed"),
 ]
 
 # ── Bluesky configuration ────────────────────────────────────────────────────
