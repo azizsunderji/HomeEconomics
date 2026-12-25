@@ -1781,7 +1781,7 @@ def _scan_plain(md: str) -> str:
 
 
 def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
-    """Share icons under a theme (owner, 18 Dec 2026). Email carries the whole theme as this reader sees it, with a
+    """Share links under a theme (owner, 18 Dec 2026; words in place of icons since 25 Dec 2026). Email carries the whole theme as this reader sees it, with a
     sign-up line at the top and bottom (paid readers share premium themes in full: owner's decision); LinkedIn and X
     post the theme's web page. data-free keeps the links live in the free edition."""
     from urllib.parse import quote
@@ -1804,14 +1804,17 @@ def _scan_share(briefing: dict, e: dict, num, locked: bool) -> str:
     li = f"https://www.linkedin.com/sharing/share-offsite/?url={quote(url + '?src=linkedin', safe='')}"
     xx = f"https://x.com/intent/post?text={quote(title + ': ' + _scan_unmark(s.get('what_happened')))}&url={quote(url + '?src=x', safe='')}"
 
-    def circ(href, glyph, label, size):
-        return (f'<td style="padding:0 6px;"><a href="{_esc(href)}" data-free="1" target="_blank" title="{label}" '
-                f'aria-label="{label}" style="display:block; width:30px; height:30px; line-height:30px; '
-                f'border:1px solid #D6D6D6; border-radius:50%; text-align:center; text-decoration:none; color:{INK}; '
-                f'font-family:{FONT}; font-size:{size}px; font-weight:600;">{glyph}</a></td>')
+    # Owner, 25 Dec 2026, choosing among four mock-ups ("make the social icons more simple streamlined and elegant"):
+    # words only, no icons or circles: a grey "Share", then Email | LinkedIn | X with a thin grey underline.
+    def word(href, text, label):
+        return (f'<a href="{_esc(href)}" data-free="1" target="_blank" title="{label}" aria-label="{label}" '
+                f'style="color:{INK}; text-decoration:none; border-bottom:1px solid #C9C6C2; padding-bottom:1px;">{text}</a>')
+    sep = '<span style="color:#C9C6C2;">&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;</span>'
     return (f'<table cellpadding="0" cellspacing="0" align="center" style="margin:28px auto 0 auto;"><tr>'
-            + circ(mail, "&#9993;", "Email this theme", 15) + circ(li, "in", "Share on LinkedIn", 13)
-            + circ(xx, "&#120143;", "Share on X", 14) + '</tr></table>')
+            f'<td style="font-family:{FONT}; font-size:14px; line-height:20px; color:{INK}; white-space:nowrap;">'
+            f'<span style="color:#8C8782;">Share</span>&nbsp;&nbsp;&nbsp;'
+            + word(mail, "Email", "Email this theme") + sep + word(li, "LinkedIn", "Share on LinkedIn") + sep
+            + word(xx, "X", "Share on X") + '</td></tr></table>')
 
 
 def _scan_entry(briefing: dict, e: dict, num, locked: bool, body_text: str, tier: str) -> str:
