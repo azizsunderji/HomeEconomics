@@ -1184,13 +1184,14 @@ BULLET_ITEM_GAP = 6    # px between the items of one list
 def _para_div(p: str, body_text: str, gap: int) -> str:
     """One paragraph of an entry. Bullets (owner, 22 Dec 2026): a paragraph whose every line starts with "- " or
     "• " is a list; each item is its own block with the bullet hanging in the margin, so wrapped lines align with the
-    text and not under the bullet. Padding and a negative text-indent work in every mail client; <ul> margins do not."""
+    text and not under the bullet. Padding and a negative text-indent work in every mail client; <ul> margins do not.
+    Owner, 25 Dec 2026: "For bullets let's use long dashes instead": each item opens with an em dash, not a dot."""
     lines = [l.strip() for l in re.split(r"<br\s*/?>|\n", p) if l.strip()]
     if not lines or not all(_BULLET_LINE_RE.match(l) for l in lines):
         return f'<div style="{body_text} margin:0 0 {gap}px 0;">{p}</div>'
     return "".join(
         f'<div style="{body_text} margin:0 0 {BULLET_ITEM_GAP if k < len(lines) - 1 else gap}px 0; '
-        f'padding-left:1.1em; text-indent:-1.1em;">&bull;&nbsp;&nbsp;{_BULLET_LINE_RE.sub("", l)}</div>'
+        f'padding-left:1.55em; text-indent:-1.55em;">&mdash;&nbsp;&nbsp;{_BULLET_LINE_RE.sub("", l)}</div>'
         for k, l in enumerate(lines))
 
 
