@@ -589,6 +589,55 @@ def _image_block(caption: str, url: str, margin: str) -> str:
             f'{cap_html}</div>')
 
 
+LEAD_PHOTO_TOP = 28   # px between the date line and the lead photo
+LEAD_PHOTO_GAP = 30   # px between the lead photo's caption and the intro text
+
+
+def _square_image_url(url: str) -> str:
+    """The URL of a square centre-cropped copy of an image uploaded through the editor (made once, stored beside the
+    original as <name>_sq.jpg). Any other image, or any failure, returns the URL unchanged."""
+    try:
+        import os as _os
+        from pathlib import Path as _P
+        base = _os.environ.get("NOON_BASE_URL", "").rstrip("/")
+        if not base or not str(url).startswith(base + "/images/"):
+            return url
+        root = _P(_os.environ.get("NOON_IMAGES_DIR", str(_P.home() / "work" / "noon" / "images"))).resolve()
+        src = (root / str(url)[len(base + "/images/"):].split("?")[0]).resolve()
+        if root not in src.parents or not src.is_file() or src.stem.endswith("_sq"):
+            return url
+        dst = src.with_name(src.stem + "_sq.jpg")
+        if not dst.exists():
+            from PIL import Image, ImageOps
+            with Image.open(src) as im:
+                im = ImageOps.exif_transpose(im).convert("RGB")
+                side = min(im.size)
+                left, top = (im.width - side) // 2, (im.height - side) // 2
+                im = im.crop((left, top, left + side, top + side))
+                if side > 1200:
+                    im = im.resize((1200, 1200), Image.LANCZOS)
+                tmp = dst.with_name(dst.name + ".tmp")
+                im.save(tmp, "JPEG", quality=88)
+                _os.replace(tmp, dst)
+        return base + "/images/" + str(dst.relative_to(root))
+    except Exception as e:  # never let a photo break the edition
+        logger.info(f"lead photo: square copy failed, using the original: {e}")
+        return url
+
+
+def _lead_photo_block(caption: str, url: str) -> str:
+    """The photo at the top of the edition, under the date and above the intro (owner, 26 Dec 2026): square, 3 px
+    corners, caption and credit in small grey capitals."""
+    cap_html = ""
+    if caption:
+        cap_html = (f'<div style="font-family:{FONT}; font-size:11.5px; letter-spacing:0.08em; text-transform:uppercase; '
+                    f'line-height:1.4; color:{MUTED}; margin:8px 0 0 0;">{_caption_html(caption)}</div>')
+    return (f'<div style="margin:0;">'
+            f'<img src="{_esc(_square_image_url(url))}" alt="{_esc(_image_alt(caption))}" width="600" '
+            f'style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:3px;">'
+            f'{cap_html}</div>')
+
+
 def _entry_pills(entry: dict) -> list[str]:
     """Pill labels for one entry: exactly the sources the summary cites,
     in order of first citation — so the pills always match the links."""
@@ -1248,10 +1297,15 @@ def _standfirst_html(intro: str, body_text: str) -> str:
     if not any(s[0] == "image" for s in segs):
         return f'<p style="{style} margin:0;">{_body_links(_fix_sentence_starts(intro), narrow=False)}</p>\n'
     out = []
+    lead = segs[0][0] == "image"                    # an image placed first is the lead photo (owner, 26 Dec 2026)
     for i, s in enumerate(segs):
         margin = f"{IMAGE_GAP}px 0 0 0" if i else "0"
+        if lead and i == 1:
+            margin = f"{LEAD_PHOTO_GAP}px 0 0 0"
         if s[0] == "text":
             out.append(f'<p style="{style} margin:{margin};">{_body_links(_fix_sentence_starts(s[1]), narrow=False)}</p>')
+        elif lead and i == 0:
+            out.append(_lead_photo_block(s[1], s[2]))
         else:
             out.append(_image_block(s[1], s[2], margin))
     return "".join(out) + "\n"
@@ -1757,10 +1811,10 @@ def _scan_index(listed: list, premium_ids: set | None = None, link: bool = False
         # own quote character inside a {...} field (that stopped the 22 Dec 2026 morning brief).
         return "" if id(e) in premium_ids or not premium_ids else ' colspan="2"'
     rows = "".join(
-        f'<tr><td style="font-family:{FONT}; font-size:17px; line-height:1.45; font-weight:400; color:{INK}; '
+        f'<tr><td style="font-family:{FONT}; font-size:17px; line-height:1.45; font-weight:700; color:{INK}; '
         f'padding:0 12px 8px 0; vertical-align:top; white-space:nowrap;">{e.get("rank") if isinstance(e.get("rank"), int) else i}</td>'
         f'<td{colspan(e)} style="font-family:{FONT}; font-size:17px; '
-        f'line-height:1.45; padding:0 0 8px 0; vertical-align:top; color:{INK};">'
+        f'line-height:1.45; font-weight:700; padding:0 0 8px 0; vertical-align:top; color:{INK};">'
         f'{title(e, i)}</td>'
         + (f'<td class="scpill" width="{SCAN_PILL_COL}" align="right" valign="top" style="width:{SCAN_PILL_COL}px; '
            f'min-width:{SCAN_PILL_COL}px; padding:3.3px 0 0 0; vertical-align:top; text-align:right; font-size:0; line-height:0;">'
@@ -2051,7 +2105,8 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
 
     # ── Standfirst (the summary paragraph; no heading) ──
     if intro:
-        parts.append(_spacer(SECTION_GAP))
+        _segs0 = _split_images(intro)
+        parts.append(_spacer(LEAD_PHOTO_TOP if (_segs0 and _segs0[0][0] == "image") else SECTION_GAP))
         # Standfirst: reads as summary through size and measure alone —
         # no heading, no bold, no colour, no italics (owner's rule).
         parts.append(_standfirst_html(intro, body_text))
