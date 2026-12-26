@@ -2008,7 +2008,7 @@ def _render_lunch_html(briefing: dict, tier: str = "premium") -> tuple[str, str,
                       f'style="display:block; width:{WORDMARK_WIDTH}px; max-width:100%; '
                       f'height:auto; margin:0 0 8px 0;">')
     else:
-        title_html = (f'<h1 style="font-family:{FONT}; font-size:36px; line-height:1.1; '
+        title_html = (f'<h1 style="font-family:{HEAD_FONT}; font-size:38px; line-height:1.1; '
                       f'font-weight:700; letter-spacing:-0.5px; color:{INK}; margin:0 0 8px 0;">'
                       f'{_esc(TITLE)}</h1>')
 
