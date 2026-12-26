@@ -61,7 +61,7 @@ h2 { font-family: var(--serif); font-weight: normal; font-size: 22px; margin: 36
 /* owner, 25 Dec 2026: list items open with a long dash, as in the email */
 .rich ul { margin: 0 0 14px 0; padding-left: 1.55em; list-style-type: "\2014\00a0\00a0"; }
 .rich li { margin: 0 0 6px 0; }
-.rich a { color: var(--ink); text-decoration: none; border-bottom: 2px solid var(--blue); padding-bottom: 1px; }
+.rich a { color: var(--ink); font-weight: 700; text-decoration: none; border-bottom: 2px solid var(--blue); padding-bottom: 1px; }
 .rich a.active { background: #e3f6ff; }
 /* a link flagged to stay live in the free edition ([text](url "free")) */
 .rich a[data-free]::after { content: "free"; font-size: 10px; line-height: 1; letter-spacing: .5px; text-transform: uppercase; color: var(--green); vertical-align: super; margin-left: 2px; }
@@ -266,7 +266,7 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
 .xbtn.undo { color: var(--blue, #0BB4FF); border-color: var(--blue, #0BB4FF); }
 .sline { font-size: 16px; line-height: 1.5; padding: 6px 0; border-bottom: 1px solid var(--line); outline: none; min-height: 1.5em; }
 .sline:focus { border-bottom-color: var(--blue); }
-.sline mark { background: #D6F1FF; color: inherit; border-radius: 0.2em; padding: 0.1em 0; }
+.sline mark { background: #D6F1FF; color: inherit; font-weight: 700; border-radius: 0.2em; padding: 0.1em 0; }
 .scanbtns { display: flex; gap: 8px; }
 /* Odds and ends (19 Dec 2026): one block per piece */
 .oddrow { border-top: 1px solid var(--line); padding: 10px 0 8px 0; }

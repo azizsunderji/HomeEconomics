@@ -839,7 +839,7 @@ def _button(text: str, url: str) -> str:
 
 
 BODY_LINK_STYLE = (
-    f"color:{INK}; text-decoration:none; border-bottom:2px solid {BLUE}; padding-bottom:1px;"
+    f"color:{INK}; font-weight:700; text-decoration:none; border-bottom:2px solid {BLUE}; padding-bottom:1px;"   # bold: owner, 26 Dec 2026
 )
 
 
@@ -1677,7 +1677,7 @@ def _scan_mark(text: str, phrase: str | None = None) -> str:
     """Escaped summary line with its highlight as a light brand-blue wash (owner, 18 Dec 2026: yellow was "ugly"; light
     blue chosen over a blue marker stroke, a blue underline, green and bold). The highlight lives in the text as
     ==words== so edits around it keep it; a line without markers falls back to the older separate phrase."""
-    span = (f'<span style="background-color:{SCAN_HL}; border-radius:0.25em; padding:0.1em 0.05em; color:inherit; '
+    span = (f'<span style="background-color:{SCAN_HL}; border-radius:0.25em; padding:0.1em 0.05em; color:inherit; font-weight:700; '
             f'box-decoration-break:clone; -webkit-box-decoration-break:clone;">')
     raw = str(text or "")
     if "==" in raw:
