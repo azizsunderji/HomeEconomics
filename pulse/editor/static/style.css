@@ -306,3 +306,13 @@ body.cardspage .wrap, body.cardspage .topbar .inner { max-width: 1120px; }
   .otier { width: 78px; padding: 8px 0; }
   .obtn { width: 36px; height: 36px; }
 }
+
+/* chart post for X and LinkedIn (owner, 28 Dec 2026) */
+.social { margin: 12px 0 4px 0; }
+.social:has(.socprev) { padding: 12px 14px; border: 1px solid var(--blue); border-radius: 6px; background: #F4FBFF; }
+.socrow { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; margin: 0 0 10px 0; }
+.socimg { width: 150px; max-width: 40%; height: auto; border: 1px solid var(--line); }
+.socedit { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 4px; }
+.socedit textarea { width: 100%; font: inherit; font-size: 16px; line-height: 1.45; padding: 8px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); resize: vertical; }
+.socedit textarea:focus { outline: 2px solid var(--blue); }
+.socprev { white-space: pre-wrap; font: inherit; font-size: 15px; line-height: 1.45; margin: 6px 0 0 0; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }

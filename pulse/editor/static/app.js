@@ -877,11 +877,11 @@
         '<div class="meta">' + esc(e.origin === 'cluster' ? 'From social' : 'From news') + (pills ? ' · ' + esc(pills) : '') + '</div>' +
         '<div class="scan" data-idx="' + i + '"></div>' +
         '<div class="rich" contenteditable="true" data-kind="summary" data-idx="' + i + '">' + mdToHtml(e.summary) + '</div>' +
-        toolsHtml();
+        toolsHtml() + '<div class="social" data-idx="' + i + '"></div>';
       host.appendChild(sec);
       const ed = $('.rich', sec);
       wireTools(sec, ed);
-      renderScan(i);
+      renderScan(i); renderSocial(i);
       const title = $('.title', sec); fitTitle(title);
       title.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); title.blur(); } });
       title.addEventListener('input', () => {
@@ -914,6 +914,56 @@
   // (stored as ==words==, shown as a yellow mark): select words and press Highlight (or Cmd/Ctrl+Shift+H) to mark or
   // unmark them, so editing a line never means retyping its highlight. Free readers see only the first sentence of My
   // take on premium themes; an empty take drops the line.
+  // ── chart post for X and LinkedIn (owner, 28 Dec 2026): "select one theme to be posted on X and LinkedIn. Once I
+  // select it ... edit the text that gets posted. When HousingAtNoon goes out, it should take that and post it."
+  // The choice lives on the theme as social_post {text, signup}; only one theme carries it. social_post.py posts it
+  // after the send: this text, then the sign-up line and link, with the theme's first chart attached.
+  const DEFAULT_SIGNUP = "This is from today's Housing at Noon, my free weekday email on the housing market. Get it here:";  // keep in step with social_post.py
+  const SIGNUP_SHOWN = 'https://homeeconomics.us/noon';
+  function plainScan(t) { return (t || '').replace(/==/g, '').replace(/\s+/g, ' ').trim(); }
+  function firstChart(e) { const m = /!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/.exec(e.summary || ''); return m ? m[1] : ''; }
+  function socialDefault(e) {
+    const s = e.scan || {};
+    return [plainScan(s.what_happened), plainScan(s.my_take)].filter(Boolean).join('\n\n') || (e.title || '');
+  }
+  function renderSocial(i) {
+    const box = $('.social[data-idx="' + i + '"]'); if (!box) return;
+    const e = state.json.entries[i], sp = e.social_post, img = firstChart(e);
+    if (!sp) {
+      box.innerHTML = '<button class="btn" data-social="on"' + (img ? '' : ' disabled') + '>Post this theme on X and LinkedIn</button>' +
+        (img ? '' : ' <span class="muted">Needs a chart in this theme.</span>');
+      const b = $('[data-social="on"]', box);
+      b.addEventListener('click', () => {
+        const es = state.json.entries;
+        es.forEach(x => { delete x.social_post; });
+        e.social_post = { text: socialDefault(e), signup: DEFAULT_SIGNUP };
+        touch(); es.forEach((_, k) => renderSocial(k));
+        say('This theme will be posted on X and LinkedIn when the edition goes out. Edit the text below.', 'ok');
+      });
+      return;
+    }
+    const full = () => (sp.text || '').trim() + '\n\n' + (sp.signup || DEFAULT_SIGNUP).trim() + ' ' + SIGNUP_SHOWN;
+    box.innerHTML = '<div class="scanhead"><span class="sub">Post on X and LinkedIn</span>' +
+      '<button class="btn" data-social="off">Do not post this theme</button></div>' +
+      '<div class="socrow">' + (img ? '<img class="socimg" src="' + esc(img) + '" alt="The chart that will be attached">' : '<p class="muted">This theme has no chart now, so nothing will be posted.</p>') +
+      '<div class="socedit"><label class="muted" for="soctext' + i + '">Post text</label>' +
+      '<textarea class="soctext" id="soctext' + i + '" rows="6">' + esc(sp.text || '') + '</textarea>' +
+      '<label class="muted" for="socsign' + i + '">Sign-up line (the link is added after it)</label>' +
+      '<textarea class="socsign" id="socsign' + i + '" rows="2">' + esc(sp.signup || DEFAULT_SIGNUP) + '</textarea>' +
+      '<div class="muted soccount"></div></div></div>' +
+      '<div class="muted">Goes out with the chart on X and LinkedIn as soon as the edition is sent. The post as it will read:</div>' +
+      '<pre class="socprev"></pre>';
+    const ta = $('.soctext', box), sg = $('.socsign', box);
+    const refresh = () => {
+      $('.socprev', box).textContent = full();
+      const head = (sp.text || '').trim().length;
+      $('.soccount', box).textContent = head + ' characters before the sign-up line. X shows the first 280, then "Show more".';
+    };
+    ta.addEventListener('input', () => { sp.text = ta.value; touch(); refresh(); });
+    sg.addEventListener('input', () => { sp.signup = sg.value.replace(/\s+/g, ' '); touch(); refresh(); });
+    $('[data-social="off"]', box).addEventListener('click', () => { delete e.social_post; touch(); renderSocial(i); say('No theme is set to post on X and LinkedIn.', 'ok'); });
+    refresh();
+  }
   const SCAN_FIELDS = [['what_happened', 'What happened'], ['why_it_matters', 'Why it matters'],
                        ['my_take', 'My take (shown as "My take: ..."; free readers see only its first sentence on premium themes; leave empty for none)']];
   const removedTakes = new Map();   // entry -> the take that × Remove took away, for Undo remove
