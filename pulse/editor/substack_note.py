@@ -139,6 +139,10 @@ def publish(date: str, force: bool = False) -> int:
     if row["status"] != "sent" and not force:
         print(f"{date}: Noon edition status is {row['status']!r}, not sent; not posting a Substack Note")
         return 0
+    import social_post
+    if social_post.picked(briefing) is not None and not force:
+        print(f"{date}: a theme is picked for the chart post, which also goes to Substack Notes; no separate note")
+        return 0
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     if state.get(date, {}).get("posted_at"):
         print(f"{date}: Substack Note already posted at {state[date]['posted_at']}")

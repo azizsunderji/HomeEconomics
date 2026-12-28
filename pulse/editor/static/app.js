@@ -930,7 +930,7 @@
     const box = $('.social[data-idx="' + i + '"]'); if (!box) return;
     const e = state.json.entries[i], sp = e.social_post, img = firstChart(e);
     if (!sp) {
-      box.innerHTML = '<button class="btn" data-social="on"' + (img ? '' : ' disabled') + '>Post this theme on X and LinkedIn</button>' +
+      box.innerHTML = '<button class="btn" data-social="on"' + (img ? '' : ' disabled') + '>Post this theme on X, LinkedIn, Bluesky and Substack</button>' +
         (img ? '' : ' <span class="muted">Needs a chart in this theme.</span>');
       const b = $('[data-social="on"]', box);
       b.addEventListener('click', () => {
@@ -938,12 +938,12 @@
         es.forEach(x => { delete x.social_post; });
         e.social_post = { text: socialDefault(e), signup: DEFAULT_SIGNUP };
         touch(); es.forEach((_, k) => renderSocial(k));
-        say('This theme will be posted on X and LinkedIn when the edition goes out. Edit the text below.', 'ok');
+        say('This theme will be posted on X, LinkedIn, Bluesky and Substack when the edition goes out. Edit the text below.', 'ok');
       });
       return;
     }
     const full = () => (sp.text || '').trim() + '\n\n' + (sp.signup || DEFAULT_SIGNUP).trim() + ' ' + SIGNUP_SHOWN;
-    box.innerHTML = '<div class="scanhead"><span class="sub">Post on X and LinkedIn</span>' +
+    box.innerHTML = '<div class="scanhead"><span class="sub">Post on X, LinkedIn, Bluesky and Substack</span>' +
       '<button class="btn" data-social="off">Do not post this theme</button></div>' +
       '<div class="socrow">' + (img ? '<img class="socimg" src="' + esc(img) + '" alt="The chart that will be attached">' : '<p class="muted">This theme has no chart now, so nothing will be posted.</p>') +
       '<div class="socedit"><label class="muted" for="soctext' + i + '">Post text</label>' +
@@ -951,17 +951,17 @@
       '<label class="muted" for="socsign' + i + '">Sign-up line (the link is added after it)</label>' +
       '<textarea class="socsign" id="socsign' + i + '" rows="2">' + esc(sp.signup || DEFAULT_SIGNUP) + '</textarea>' +
       '<div class="muted soccount"></div></div></div>' +
-      '<div class="muted">Goes out with the chart on X and LinkedIn as soon as the edition is sent. The post as it will read:</div>' +
+      '<div class="muted">Goes out with the chart on X, LinkedIn, Bluesky and Substack Notes as soon as the edition is sent. The post as it will read:</div>' +
       '<pre class="socprev"></pre>';
     const ta = $('.soctext', box), sg = $('.socsign', box);
     const refresh = () => {
       $('.socprev', box).textContent = full();
       const head = (sp.text || '').trim().length;
-      $('.soccount', box).textContent = head + ' characters before the sign-up line. X shows the first 280, then "Show more".';
+      $('.soccount', box).textContent = head + ' characters before the sign-up line. X shows the first 280, then "Show more". Bluesky allows 300 in all, so it gets a shorter sign-up line and only the sentences that fit.';
     };
     ta.addEventListener('input', () => { sp.text = ta.value; touch(); refresh(); });
     sg.addEventListener('input', () => { sp.signup = sg.value.replace(/\s+/g, ' '); touch(); refresh(); });
-    $('[data-social="off"]', box).addEventListener('click', () => { delete e.social_post; touch(); renderSocial(i); say('No theme is set to post on X and LinkedIn.', 'ok'); });
+    $('[data-social="off"]', box).addEventListener('click', () => { delete e.social_post; touch(); renderSocial(i); say('No theme is set to post on social media.', 'ok'); });
     refresh();
   }
   const SCAN_FIELDS = [['what_happened', 'What happened'], ['why_it_matters', 'Why it matters'],

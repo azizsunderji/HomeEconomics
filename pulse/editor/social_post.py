@@ -1,4 +1,4 @@
-"""Housing at Noon -> one chart post on X and on LinkedIn per sent edition, for the theme the owner picked in the editor.
+"""Housing at Noon -> one chart post on every AutoPost platform except Reddit per sent edition, for the theme the owner picked in the editor.
 
 Owner, 28 Dec 2026: "I want to be able to select one theme to be posted on X and LinkedIn. Once I select it for that, it
 should allow me to edit the text that gets posted. When HousingAtNoon goes out, it should take that and post it using
@@ -37,7 +37,15 @@ import substack_note as sn  # noqa: E402  (_plain, _local_image, IMG_RE, AUTOPOS
 
 NOON = Path.home() / "work" / "noon"
 STATE = NOON / "social_posts.json"
-PLATFORMS = {"x": "x-chart", "linkedin": "li-chart"}       # platform -> ?src= tag read by the sign-up page
+# Owner, 28 Dec 2026: "this should post to all the platforms that the auto poster posts to, except for Reddit."
+# The platforms are read from the AutoPost engine at posting time (every connected one, minus EXCLUDE), so a platform
+# switched on or off there is picked up here without a change. SRC = the ?src= tag read by the sign-up page.
+EXCLUDE = {"reddit"}
+SRC = {"x": "x-chart", "linkedin": "li-chart", "bluesky": "bsky-chart", "substack": "ss-chart", "threads": "th-chart",
+       "instagram": "ig-chart", "facebook": "fb-chart"}
+EDITOR_PLATFORMS = ["x", "linkedin", "bluesky", "substack"]     # what --print shows when the engine is not loaded
+SHORT_LIMIT = 300                                                # Bluesky
+SHORT_SIGNUP = "From Housing at Noon, my free weekday housing email:"
 SIGNUP_URL = "https://homeeconomics.us/noon"
 # Keep in step with DEFAULT_SIGNUP in static/app.js (the editor shows this line and lets the owner change it per post).
 DEFAULT_SIGNUP = "This is from today's Housing at Noon, my free weekday email on the housing market. Get it here:"
@@ -63,7 +71,39 @@ def build(briefing: dict) -> dict:
     line = " ".join((sp.get("signup") or DEFAULT_SIGNUP).split())
     m = sn.IMG_RE.search(e.get("summary") or "")
     return {"title": e.get("title") or "", "image_url": m.group(2) if m else "", "alt": sn._plain(m.group(1))[:900] if m else "",
-            "texts": {p: f"{body}\n\n{line} {SIGNUP_URL}?src={tag}" for p, tag in PLATFORMS.items()}}
+            "body": body, "signup": line}
+
+
+def text_for(post: dict, platform: str, limit: int = 10**6) -> str:
+    """The post for one platform. Where the full post does not fit (Bluesky, 300 characters) the sign-up line is the
+    short one and the owner's text is cut to the whole sentences that fit; '' when not even the first sentence fits."""
+    url = f"{SIGNUP_URL}?src={SRC.get(platform, platform + '-chart')}"
+    full = f"{post['body']}\n\n{post['signup']} {url}"
+    if len(full) <= limit:
+        return full
+    tail = f"\n\n{SHORT_SIGNUP} {url}"
+    if len(post["body"]) + len(tail) <= limit:
+        return post["body"] + tail
+    parts = re.findall(r"\s*\S.*?(?:[.!?](?=\s|$)|$)", post["body"], flags=re.S)
+    kept = ""
+    for part in parts:
+        if len((kept + part).strip()) + len(tail) > limit:
+            break
+        kept += part
+    return kept.strip() + tail if kept.strip() else ""
+
+
+def platforms(E) -> list[str]:
+    out = []
+    for pid, a in E.ADAPTERS.items():
+        if pid in EXCLUDE:
+            continue
+        try:
+            if a.status().get("connected"):
+                out.append(pid)
+        except Exception:  # noqa: BLE001
+            pass
+    return out
 
 
 def _load(date: str) -> tuple[dict, dict]:
@@ -100,8 +140,12 @@ def publish(date: str, force: bool = False, dry: bool = False) -> int:
     image = sn._local_image(post["image_url"], f"{date}_social")
     E = _engine()
     rc = 0
-    for p in PLATFORMS:
+    for p in platforms(E):
         st = day.setdefault(p, {})
+        text = text_for(post, p, E.ADAPTERS[p].limit)
+        if not text:
+            print(f"{date}: {p} skipped: the first sentence does not fit in {E.ADAPTERS[p].limit} characters")
+            continue
         if st.get("posted_at") and not dry:
             print(f"{date}: {p} already posted at {st['posted_at']}")
             continue
@@ -110,14 +154,14 @@ def publish(date: str, force: bool = False, dry: bool = False) -> int:
             print(f"{date}: {p} failed {tries} times today; not retrying without --force")
             continue
         try:
-            r = E.post_all(image, post["texts"][p], "marketing", [p], alt=post["alt"], dry_run=dry)[p]
+            r = E.post_all(image, text, "marketing", [p], alt=post["alt"], dry_run=dry)[p]
         except Exception as ex:  # noqa: BLE001
             r = {"ok": False, "error": f"{type(ex).__name__}: {ex}"}
         if dry:
             print(f"{date}: {p} dry run: {json.dumps(r)[:400]}")
             continue
         if r.get("ok"):
-            day[p] = {"posted_at": datetime.now(timezone.utc).isoformat(), "url": r.get("url"), "text": post["texts"][p]}
+            day[p] = {"posted_at": datetime.now(timezone.utc).isoformat(), "url": r.get("url"), "text": text}
             print(f"{date}: {p} posted {r.get('url')}")
         else:
             tries += 1
@@ -152,7 +196,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         return publish(date, a.force, a.dry)
     _, b = _load(date)
-    print(json.dumps(build(b), indent=1, ensure_ascii=False))
+    post = build(b)
+    if post:
+        post["texts"] = {p: text_for(post, p, SHORT_LIMIT if p == "bluesky" else 10**6) for p in EDITOR_PLATFORMS}
+    print(json.dumps(post, indent=1, ensure_ascii=False))
     return 0
 
 
